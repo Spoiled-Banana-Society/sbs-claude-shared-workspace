@@ -26,13 +26,13 @@ const buildHow = (clock: SlowClockCopy) => [
   { t: 'Team Positions', d: 'Draft “DAL WR1” and each week you get the highest-scoring Dallas wide receiver. CeeDee scores 22? You get 22. Pickens drops 30? You get 30 — always the top performer.' },
   { t: 'Best Ball', d: 'No managing needed. Draft once, best scorers auto-selected weekly.' },
   { t: 'Regular Season (Weeks 1–14)', d: 'Points are CUMULATIVE — your team stacks points every week. The top 2 in your draft pod advance to the playoffs.' },
-  { t: 'Playoffs (Weeks 15–17)', d: 'Week 15 — new pod of 10, top 2 advance. Week 16 — new pod of 10, top 2 advance. Week 17 — Finals pod plays for the grand prize. (Jackpot winners skip straight to the finals.)' },
+  { t: 'Playoffs (Weeks 15–17)', d: 'Week 15 — new pod of 10, top 2 advance. Week 16 — new pod of 10, top 2 advance. Week 17 — Finals for the grand prize. 2nd place advances the same as 1st; the Jackpot and HOF perks go to 1st only.' },
 ];
 const TYPES: { word: string; pct: string; color: string; d: string }[] = [
   { word: 'Pro', pct: '94%', color: '#a855f7', d: 'Standard draft. Compete for the $100,000 GTD Prize Pool.' },
-  { word: 'Hall of Fame', pct: '5%', color: '#D4AF37', d: 'Bonus prize pool on top of standard rewards.' },
-  { word: 'Jackpot', pct: '1%', color: '#ef4444', d: 'Win your league and skip straight to the finals.' },
-  { word: 'JackHOF', pct: '1/800', color: '#ef6c37', d: 'Jackpot + HOF on the same draft — both perks at once.' },
+  { word: 'Hall of Fame', pct: '5%', color: '#D4AF37', d: '1st place also enters the HOF bonus playoff. Top 2 still make the regular playoffs.' },
+  { word: 'Jackpot', pct: '1%', color: '#ef4444', d: '1st place skips straight to the Week 17 finals. 2nd still makes the regular playoffs.' },
+  { word: 'JackHOF', pct: '1/800', color: '#ef6c37', d: 'Jackpot + HOF on the same draft. 1st place gets both perks; 2nd still makes the regular playoffs.' },
 ];
 
 export function ContestInfoTabs({ contest }: { contest: Contest | null }) {

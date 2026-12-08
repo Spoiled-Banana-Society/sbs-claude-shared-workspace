@@ -238,12 +238,12 @@ export function ContestDetailsBody({ contest }: { contest: Contest }) {
           <div className="flex-1 bg-hof/10 rounded-xl p-4 border border-hof/20">
             <p className="text-sm text-hof">Hall of Fame</p>
             <p className="text-3xl font-bold text-hof">5%</p>
-            <p className="text-text-muted text-[11px] mt-1 leading-snug">Bonus prize pool on top of the standard rewards.</p>
+            <p className="text-text-muted text-[11px] mt-1 leading-snug">Finish 1st to also enter the HOF bonus playoff. Top 2 still make the regular playoffs.</p>
           </div>
           <div className="flex-1 bg-jackpot/10 rounded-xl p-4 border border-jackpot/20">
             <p className="text-sm text-jackpot">Jackpot</p>
             <p className="text-3xl font-bold text-jackpot">1%</p>
-            <p className="text-text-muted text-[11px] mt-1 leading-snug">Win your league and skip straight to the finals.</p>
+            <p className="text-text-muted text-[11px] mt-1 leading-snug">Finish 1st and skip straight to the Week 17 finals. 2nd still makes the regular playoffs.</p>
           </div>
         </div>
         <div className="bg-bg-tertiary/50 rounded-xl p-3 border border-bg-tertiary">

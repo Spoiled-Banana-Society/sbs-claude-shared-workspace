@@ -201,6 +201,20 @@ async function scoreGame(ev, positions) {
     delete p.cats;
     out[p.team]?.players.push(p);
   }
+  // ---- D/ST touchdowns straight from the game's scoring plays (2026-11-29, vertig0: MIN DST showed 30, real 18).
+  // ESPN's aggregate `defensiveTouchdowns` is unreliable: it sometimes ALREADY includes kick/punt return TDs (and
+  // has shown 2 for a single kickoff return), and has shown 0 for a real fumble-return TD. Adding the return
+  // categories on top double-counted. A season audit of 174 games found 6 wrong team-games; the scoring-play
+  // list matched reality in all of them. Any non-offensive TD by the team counts; an offense recovering its own
+  // fumble for a score ("Fumble Recovery (Own)") does not.
+  const hasScoringPlays = Array.isArray(sum?.scoringPlays);
+  const dstTdByTeam = {};
+  for (const sp of sum?.scoringPlays || []) {
+    const ty = sp.type?.text || '';
+    if (!/touchdown|fumble recovery/i.test(ty) || /passing|rushing|receiving|\(own\)/i.test(ty)) continue;
+    const a = sbsTeam(sp.team?.abbreviation || '');
+    dstTdByTeam[a] = (dstTdByTeam[a] || 0) + 1;
+  }
   // ---- defense: core competitor stats (fallback: box-score team stats)
   for (const c of comp.competitors) {
     const abbr = teamsById[c.id]; const d = out[abbr].dst; const opp = out[out[abbr].opp];
@@ -225,6 +239,7 @@ async function scoreGame(ev, positions) {
       const oppSt = (n) => num(oppTeam?.statistics?.find((s) => s.name === n)?.displayValue);
       d.int = oppSt('interceptions'); d.sacks = num(String(oppTeam?.statistics?.find((s) => s.name === 'sacksYardsLost')?.displayValue || '0').split('-')[0]); d.td = st('defensiveTouchdowns');
     }
+    if (hasScoringPlays) d.td = dstTdByTeam[abbr] || 0;
     if (!d.ff) d.ff = d.fr;
     d.points = defensePoints(d);
   }

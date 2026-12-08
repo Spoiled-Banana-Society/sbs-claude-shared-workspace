@@ -209,6 +209,14 @@ export function buildFAQSections(clock: SlowClockCopy = LEGACY_SLOW_CLOCK_COPY):
         answer: 'Weeks 1-14 — Regular season in your 10-team pod. Scoring is CUMULATIVE: your team stacks points every week, and the top 2 in your pod advance to the playoffs.\nWeek 15 — a fresh pod of 10, top 2 advance.\nWeek 16 — another fresh pod of 10, top 2 advance.\nWeek 17 — Finals pod plays for the grand prize.\n\nJackpot winners skip straight to the finals. HOF leagues run their own parallel playoff track (Weeks 15-17, 1st place advances from the 1-14 pod).',
       },
       {
+        question: 'Do I need 1st place, or is 2nd enough?',
+        answer: 'In every league the top 2 advance to the Week 15 playoffs, so 2nd place keeps you alive. The extra perks only go to 1st:\n\n• Pro — 1st also wins the $20 league-winner prize.\n• Hall of Fame — 1st also enters the separate HOF bonus playoff.\n• Jackpot — 1st skips straight to the Week 17 finals.\n• JackHOF — 1st gets both: the finals bye and the HOF bonus playoff.',
+      },
+      {
+        question: 'How do the playoffs work?',
+        answer: 'Week 15 — every team that advanced is placed in a new pod of 10. Top 2 move on, and each pod winner gets $20.\nWeek 16 — another new pod of 10. Top 2 move on.\nWeek 17 — the Finals. Every team that reaches the Finals wins a prize, up to $25,000 for 1st.\n\nJackpot league winners skip Weeks 15 and 16 and go straight to the Finals.',
+      },
+      {
         question: 'What can I win?',
         answer: 'The guaranteed prize pool — shown as an example on the contest screen, and it only grows as more teams enter — pays out across the finals (1st place takes the biggest share), per-league winners, weekly top-scorer prizes, and a separate HOF bonus pool.',
       },
