@@ -214,7 +214,7 @@ export function buildFAQSections(clock: SlowClockCopy = LEGACY_SLOW_CLOCK_COPY):
       },
       {
         question: 'How do the playoffs work?',
-        answer: 'Week 15 — every team that advanced is placed in a new pod of 10. Top 2 move on, and each pod winner gets $20.\nWeek 16 — another new pod of 10. Top 2 move on.\nWeek 17 — the Finals. Every team that reaches the Finals wins a prize, up to $25,000 for 1st.\n\nJackpot league winners skip Weeks 15 and 16 and go straight to the Finals.',
+        answer: 'Week 15 — every team that advanced is placed in a new pod of 10. Top 2 move on, and each pod winner gets $20.\nWeek 16 — another new pod of 10. Top 2 move on.\nWeek 17 — the Finals. The top 155 teams are paid, up to $25,000 for 1st.\n\nJackpot league winners skip Weeks 15 and 16 and go straight to the Finals.',
       },
       {
         question: 'What can I win?',
