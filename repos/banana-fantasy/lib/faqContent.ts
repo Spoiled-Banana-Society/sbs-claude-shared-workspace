@@ -217,6 +217,10 @@ export function buildFAQSections(clock: SlowClockCopy = LEGACY_SLOW_CLOCK_COPY):
         answer: 'Week 15 — every team that advanced is placed in a new pod of 10. Top 2 move on, and each pod winner gets $20.\nWeek 16 — another new pod of 10. Top 2 move on.\nWeek 17 — the Finals. The top 155 teams are paid, up to $25,000 for 1st.\n\nJackpot league winners skip Weeks 15 and 16 and go straight to the Finals.',
       },
       {
+        question: 'What happens if two teams tie?',
+        answer: 'The team with the highest-scoring single player wins the tie. If those are equal, it goes to the second-highest player, then the third, and so on. This applies to league standings, wildcards, playoff pods, the Finals and weekly prizes.',
+      },
+      {
         question: 'What can I win?',
         answer: 'The guaranteed prize pool — shown as an example on the contest screen, and it only grows as more teams enter — pays out across the finals (1st place takes the biggest share), per-league winners, weekly top-scorer prizes, and a separate HOF bonus pool.',
       },
