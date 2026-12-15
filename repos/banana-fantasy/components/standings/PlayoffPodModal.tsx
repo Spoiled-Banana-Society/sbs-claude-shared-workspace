@@ -42,7 +42,7 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
                   <AvatarWithBadge imageUrl={u?.imageUrl ?? null} alt={u?.displayName || 'player'} size={28} equippedBadge={u?.equippedBadge ?? null} ripeness={u?.ripeness ?? null} showBadge={false} useNextImage={false} />
                   <div className="min-w-0 flex-1">
                     <p className={`text-sm font-medium break-words ${mine ? 'text-banana' : 'text-white'}`}>{u?.displayName || bananaPlaceholderName(r.owner)}{mine && <span className="ml-1.5 text-[10px] text-banana/60">(You)</span>}</p>
-                    <p className="text-white/40 text-[11px] break-words">Team #{r.token ?? r.cardId} · {r.leagueName}{r.via === 'wildcard' ? ' · Wildcard' : ''} · {r.regularSeasonPoints.toFixed(1)} season</p>
+                    <p className="text-white/40 text-[11px] break-words">Team #{r.token ?? r.cardId} · {r.leagueName}{r.via === 'wildcard' ? ' · Wildcard' : ''}</p>
                   </div>
                   <span className={`text-sm font-semibold tabular-nums ${r.advancing ? 'text-green-400' : 'text-white'}`}>{r.score.toFixed(2)}</span>
                   <span className={`text-white/30 text-xs shrink-0 transition-transform ${open === r.cardId ? 'rotate-90' : ''}`} aria-hidden="true">›</span>
