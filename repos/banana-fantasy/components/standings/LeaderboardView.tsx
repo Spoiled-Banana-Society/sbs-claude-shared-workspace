@@ -12,6 +12,7 @@ import { AvatarWithBadge } from '@/components/badges/AvatarWithBadge';
 import { HofTrackModal } from '@/components/standings/HofTrackModal';
 import { currentWeekNumber, gameweekString } from '@/lib/season';
 import { PlayoffPodModal } from '@/components/standings/PlayoffPodModal';
+import { useAuth } from '@/hooks/useAuth';
 
 /** Owner wallet off a global-leaderboard row, whatever the Go API named it. */
 function rowWallet(entry: unknown): string | null {
@@ -105,12 +106,16 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
   // "top 5" is meaningless). Uses the loaded rows, so it flips on by itself once games start.
   const weeklyPrizeView = queryWeek <= 14 && sortField === 'WeekScore' && level === 'all' && (entries ?? []).slice(0, 5).some((e) => Number((e as { weeklyScore?: number }).weeklyScore ?? 0) > 0);
 
+  const { user: authUser } = useAuth();
+  const me = (authUser?.walletAddress || '').toLowerCase();
   // Client-side pagination
   const totalPages = Math.ceil((entries?.length ?? 0) / PAGE_SIZE);
   const pageEntries = useMemo(() => {
     const start = page * PAGE_SIZE;
-    return (entries || []).slice(start, start + PAGE_SIZE);
-  }, [entries, page]);
+    // "(You)" highlight is decided here on the device from each row's owner, so the request carries no wallet
+    // and every viewer shares one cached copy of the board.
+    return (entries || []).slice(start, start + PAGE_SIZE).map((e) => (me && rowWallet(e)?.toLowerCase() === me ? { ...e, isCurrentUser: true } : e));
+  }, [entries, page, me]);
 
   // Resolve real profile names for the visible page (the global leaderboard
   // can come back with a wallet in the name slot). Keyed by the page's wallets,
@@ -182,7 +187,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
   return (
     <div>
       {hofOpen && <HofTrackModal onClose={() => setHofOpen(false)} />}
-      {podView && <PlayoffPodModal round={podView.round} pod={podView.pod} highlightCardId={podView.cardId} onClose={() => setPodView(null)} />}
+      {podView && <PlayoffPodModal round={podView.round} pod={podView.pod} highlightCardId={podView.cardId} walletAddress={me || null} onClose={() => setPodView(null)} />}
       {/* Filter pills + sort toggle */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div className="flex gap-2">
