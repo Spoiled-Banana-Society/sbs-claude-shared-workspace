@@ -169,7 +169,7 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
             <span className="text-[9px] font-bold uppercase tracking-wider text-black bg-banana px-2.5 py-1 rounded-full">Finals</span>
           )}
           {playoff?.hofTrack && (
-            <span className="text-[9px] font-bold uppercase tracking-wider text-hof bg-black/60 border border-hof/40 px-2 py-1 rounded-full">HOF Track</span>
+            <span className="text-[9px] font-bold uppercase tracking-wider text-hof bg-black/60 border border-hof/40 px-2 py-1 rounded-full">HOF Playoffs</span>
           )}
           {playoff?.kind === 'out' && (
             <span className="text-[9px] font-bold uppercase tracking-wider text-white/70 bg-black/70 border border-white/15 px-2 py-1 rounded-full">Eliminated</span>

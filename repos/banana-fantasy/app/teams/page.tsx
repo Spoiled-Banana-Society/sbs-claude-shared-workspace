@@ -613,7 +613,7 @@ export default function StandingsPage() {
                         <span className="text-[11px] font-bold uppercase tracking-wider text-white/40 mr-1">Playoffs</span>
                         {pchip('playoffs', `Still alive · ${alive}`, 'text-banana')}
                         {fin > 0 && pchip('finals', `In the Finals · ${fin}`, 'text-banana')}
-                        {hofN > 0 && pchip('hof', `HOF track · ${hofN}`, 'text-hof')}
+                        {hofN > 0 && pchip('hof', `HOF playoffs · ${hofN}`, 'text-hof')}
                         {out > 0 && pchip('out', `Eliminated · ${out}`, 'text-white/45')}
                         {hofN > 0 && (
                           <button type="button" onClick={() => setHofOpen(true)} className="text-[12px] font-semibold text-hof underline underline-offset-2 hover:brightness-125">HOF standings</button>

@@ -168,14 +168,6 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
     <div>
       {hofOpen && <HofTrackModal onClose={() => setHofOpen(false)} />}
       {podView && <PlayoffPodModal round={podView.round} pod={podView.pod} highlightCardId={podView.cardId} onClose={() => setPodView(null)} />}
-      {/* Playoffs (Weeks 15–17): the Hall of Fame bonus track has its own standings. */}
-      {Number(gameweek.match(/(\d+)$/)?.[1] ?? 0) >= 15 && (
-        <div className="mb-3">
-          <button type="button" onClick={() => setHofOpen(true)} className="text-xs font-semibold px-3 py-1.5 rounded-full bg-hof/15 text-hof hover:bg-hof/25 ring-1 ring-hof/30 transition-all">
-            Hall of Fame Bonus Track standings ›
-          </button>
-        </div>
-      )}
       {/* Filter pills + sort toggle */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div className="flex gap-2">
@@ -215,6 +207,15 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
           >
             Season
           </button>
+          {/* Playoffs: HOF standings sit beside Weekly / Season as a quiet third tab (Boris 2026-12-15). */}
+          {Number(gameweek.match(/(\d+)$/)?.[1] ?? 0) >= 15 && (
+            <button
+              onClick={() => setHofOpen(true)}
+              className="text-xs px-3 py-1.5 rounded-md transition-colors text-hof/80 hover:text-hof"
+            >
+              HOF
+            </button>
+          )}
         </div>
       </div>
 

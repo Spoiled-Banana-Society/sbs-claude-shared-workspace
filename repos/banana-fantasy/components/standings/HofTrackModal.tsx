@@ -18,11 +18,11 @@ export function HofTrackModal({ walletAddress, onClose }: { walletAddress?: stri
   const me = (walletAddress || '').toLowerCase();
   const prizes = data?.prizes ?? [3000, 1200, 800];
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-label="Hall of Fame bonus track">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-label="Hall of Fame standings">
       <div className="w-full sm:max-w-xl max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-hof/25 bg-[#0f0f15] p-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3 mb-1">
           <div>
-            <h2 className="text-hof text-lg font-semibold tracking-tight">Hall of Fame Bonus Track</h2>
+            <h2 className="text-hof text-lg font-semibold tracking-tight">Hall of Fame Standings</h2>
             <p className="text-white/45 text-xs mt-0.5">HOF league winners · Weeks 15–17 combined · 1st ${prizes[0]?.toLocaleString()} · 2nd ${prizes[1]?.toLocaleString()} · 3rd ${prizes[2]?.toLocaleString()}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 shrink-0 rounded-full bg-white/[0.06] text-white/60 hover:text-white hover:bg-white/10">✕</button>
@@ -31,7 +31,7 @@ export function HofTrackModal({ walletAddress, onClose }: { walletAddress?: stri
         {!data ? (
           <div className="space-y-2">{Array.from({ length: 10 }).map((_, i) => <div key={i} className="h-12 rounded-lg bg-white/[0.03] animate-pulse" />)}</div>
         ) : !data.live ? (
-          <p className="text-white/40 text-sm py-8 text-center">The HOF bonus track hasn’t started yet.</p>
+          <p className="text-white/40 text-sm py-8 text-center">The HOF playoffs haven’t started yet.</p>
         ) : (
           <div className="divide-y divide-white/[0.05]">
             {data.rows.map((r) => {
