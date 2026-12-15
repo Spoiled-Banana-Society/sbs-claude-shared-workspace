@@ -223,7 +223,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
 
       {inPlayoffs && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-white/45">Week {queryWeek} playoff scores · only teams still alive · every team starts each round at 0</p>
+          <p className="text-xs text-white/45">Week {queryWeek} playoff scores{queryWeek >= 17 ? ' · the Finals' : ' · top 2 in each pod advance to the next round'}</p>
           {onOpenMyPods && <button type="button" onClick={onOpenMyPods} className="shrink-0 px-3 py-1.5 rounded-[10px] text-[12px] font-bold bg-banana text-black hover:bg-banana-dark transition-colors">My Pods ›</button>}
         </div>
       )}
