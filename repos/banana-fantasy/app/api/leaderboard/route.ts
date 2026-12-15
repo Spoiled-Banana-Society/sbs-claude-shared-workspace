@@ -33,6 +33,23 @@ type Row = LeaderboardEntry & {
   level: string;
 };
 
+// Alive playoff teams' leaderboard cards for a gameweek, memoized 4 min per server instance (the response is also
+// CDN-cached 5 min). One query for the alive ids + one batched read of those cards.
+const aliveMemo = new Map<string, { at: number; docs: FirebaseFirestore.DocumentSnapshot[] }>();
+async function aliveCards(db: FirebaseFirestore.Firestore, gameweek: string): Promise<FirebaseFirestore.DocumentSnapshot[]> {
+  const hit = aliveMemo.get(gameweek);
+  if (hit && Date.now() - hit.at < 4 * 60_000) return hit.docs;
+  const ids = (await db.collection('playoff_entries').where('alive', '==', true).select().get()).docs.map((d) => d.id);
+  const out: FirebaseFirestore.DocumentSnapshot[] = [];
+  for (let i = 0; i < ids.length; i += 300) {
+    const snaps = await db.getAll(...ids.slice(i, i + 300).map((id) => db.collection(`draftTokenLeaderboard/${gameweek}/cards`).doc(id)));
+    for (const sn of snaps) if (sn.exists) out.push(sn);
+  }
+  aliveMemo.set(gameweek, { at: Date.now(), docs: out });
+  if (aliveMemo.size > 6) aliveMemo.delete(aliveMemo.keys().next().value as string);
+  return out;
+}
+
 export async function GET(req: Request) {
   const rateLimited = rateLimit(req, RATE_LIMITS.general);
   if (rateLimited) return rateLimited;
@@ -50,11 +67,21 @@ export async function GET(req: Request) {
     // Playoffs section of the leaderboard (2026-12-15): only teams still alive. Firestore can't join, so read a
     // deeper slice by score and keep the alive ones (≈1 in 5 teams made it). Still CDN-cached 5 min.
     const aliveOnly = getSearchParam(req, 'alive') === '1';
-    const fetchN = aliveOnly ? Math.min(1500, limit * 6) : limit;
+    const fetchN = limit;
 
     const db = getAdminFirestore();
     const col = db.collection(`draftTokenLeaderboard/${gameweek}/cards`);
-    let docs: FirebaseFirestore.QueryDocumentSnapshot[];
+    let docs: FirebaseFirestore.DocumentSnapshot[];
+    if (aliveOnly) {
+      // Playoffs section: load exactly the alive teams' cards (by id), rank in memory. Always the full alive field —
+      // the old "deeper slice by score" approach returned too few teams once only ~4% of cards were alive (Week 16+).
+      // Memoized per instance so level filters / different viewers / pages reuse one load.
+      const all = await aliveCards(db, gameweek);
+      const pool = level ? all.filter((d) => d.get('Level') === level) : all;
+      const noWeek = orderField === 'ScoreWeek' && !pool.some((d) => Number(d.get('ScoreWeek') ?? 0) > 0);
+      const f = noWeek ? 'ScoreSeason' : orderField;
+      docs = [...pool].sort((x, y) => Number(y.get(f) ?? 0) - Number(x.get(f) ?? 0) || x.id.localeCompare(y.id, undefined, { numeric: true })).slice(0, limit);
+    } else {
     try {
       let q = col.orderBy(orderField, 'desc');
       if (level) q = q.where('Level', '==', level);
@@ -74,13 +101,6 @@ export async function GET(req: Request) {
       if (level) q2 = q2.where('Level', '==', level);
       docs = (await q2.limit(fetchN).get()).docs;
     }
-    if (aliveOnly && docs.length) {
-      const alive = new Set<string>();
-      for (let i = 0; i < docs.length; i += 300) {
-        const ents = await db.getAll(...docs.slice(i, i + 300).map((d) => db.collection('playoff_entries').doc(d.id)), { fieldMask: ['alive'] });
-        for (const e of ents) if (e.exists && (e.data() as { alive?: boolean }).alive !== false) alive.add(e.id);
-      }
-      docs = docs.filter((d) => alive.has(d.id)).slice(0, limit);
     }
     // Players still to play this week (Boris 2026-09-21: "2/15 players left"). The scorer writes the week's
     // games + states to stats/{gw}; NFL teams with a game not yet final = "left". One extra doc read per request
