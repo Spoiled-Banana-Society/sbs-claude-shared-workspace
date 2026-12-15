@@ -30,6 +30,8 @@ interface LeaderboardViewProps {
   onOpenLeagueDetail?: (draftId: string, options?: { tab?: string; wallet?: string; name?: string; level?: string }) => void;
   /** Set only when the signed-in viewer has a team in a playoff pod: shows a My Pods button in the Playoffs section. */
   onOpenMyPods?: () => void;
+  /** Set only for KFFL members (and admins): shows the private KFFL Playoffs board button in the Playoffs section. */
+  onOpenKffl?: () => void;
 }
 
 /** League fields off a global-leaderboard row (the /api/leaderboard route adds them). */
@@ -65,7 +67,7 @@ const filterPills: { id: LevelFilter; label: string; color: string }[] = [
 
 const PAGE_SIZE = 20;
 
-export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpenLeagueDetail, onOpenMyPods }: LeaderboardViewProps) {
+export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpenLeagueDetail, onOpenMyPods, onOpenKffl }: LeaderboardViewProps) {
   const [level, setLevel] = useState<LevelFilter>('all');
   // Weekly is the default view (Boris 2026-09-21): the week's race is what people check in-season; Season is the right tab.
   const [sortFieldState, setSortField] = useState<SortField>('WeekScore');
@@ -229,7 +231,12 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
       {inPlayoffs && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-white/45">Week {queryWeek} playoff scores{queryWeek >= 17 ? ' · the Finals' : ' · top 2 in each pod advance to the next round'}</p>
-          {onOpenMyPods && <button type="button" onClick={onOpenMyPods} className="shrink-0 px-3 py-1.5 rounded-[10px] text-[12px] font-bold bg-banana text-black hover:bg-banana-dark transition-colors">My Pods ›</button>}
+          {(onOpenMyPods || onOpenKffl) && (
+            <div className="flex items-center gap-2 shrink-0">
+              {onOpenKffl && <button type="button" onClick={onOpenKffl} className="px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border bg-white/[0.03] border-white/[0.12] text-white/80 hover:bg-white/[0.06] transition-all">KFFL Playoffs ›</button>}
+              {onOpenMyPods && <button type="button" onClick={onOpenMyPods} className="px-3 py-1.5 rounded-[10px] text-[12px] font-bold bg-banana text-black hover:bg-banana-dark transition-colors">My Pods ›</button>}
+            </div>
+          )}
         </div>
       )}
       {inRegular && (
