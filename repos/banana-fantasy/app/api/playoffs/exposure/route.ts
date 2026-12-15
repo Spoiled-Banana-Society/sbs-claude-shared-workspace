@@ -19,7 +19,11 @@ export async function GET(req: Request) {
   const db = getAdminFirestore();
   const [meta, snap] = await Promise.all([db.doc('playoff_meta/2026').get(), db.collection('playoff_entries').where('owner', '==', wallet).get()]);
   if (!meta.exists) return json(empty, { status: 200, headers });
-  const tokens = snap.docs.filter((d) => (d.data() as { alive?: boolean }).alive !== false).map((d) => String((d.data() as { token?: string | null }).token ?? '')).filter((t) => /^\d+$/.test(t));
+  const aliveDocs = snap.docs.filter((d) => (d.data() as { alive?: boolean }).alive !== false);
+  const tokens = aliveDocs.map((d) => String((d.data() as { token?: string | null }).token ?? '')).filter((t) => /^\d+$/.test(t));
+  // Wheel/promo seats that were never linked to an on-chain token have no marketplace_index row — read their
+  // roster from the scored card instead so they're counted with the rest (UtahUtes22's HOF wheel seat, 12/15).
+  const unlinked = aliveDocs.filter((d) => !/^\d+$/.test(String((d.data() as { token?: string | null }).token ?? ''))).map((d) => d.id);
   const counts = new Map<string, { n: number; adp: number; adpN: number; pick: number; pickN: number }>();
   let teams = 0;
   for (let i = 0; i < tokens.length; i += 300) {
@@ -35,6 +39,22 @@ export async function GET(req: Request) {
         c.n++;
         if (Number(p.adp) > 0) { c.adp += Number(p.adp); c.adpN++; }
         if (Number(p.pick) > 0) { c.pick += Number(p.pick); c.pickN++; }
+        counts.set(key, c);
+      }
+    }
+  }
+  if (unlinked.length) {
+    const docs = await db.getAll(...unlinked.map((id) => db.collection('draftTokenLeaderboard/2026REG-15/cards').doc(id)), { fieldMask: ['Roster'] });
+    for (const d of docs) {
+      const R = ((d.data() as { Roster?: Record<string, Array<{ PlayerId?: string }>> } | undefined)?.Roster) ?? {};
+      const ids = ['QB', 'RB', 'WR', 'TE', 'DST'].flatMap((pos) => (R[pos] ?? []).map((pl) => String(pl?.PlayerId ?? '')));
+      if (!ids.length) continue;
+      teams++;
+      for (const id of ids) {
+        const key = id.toUpperCase().replace('-', ' ').trim();
+        if (!key.includes(' ')) continue;
+        const c = counts.get(key) ?? { n: 0, adp: 0, adpN: 0, pick: 0, pickN: 0 };
+        c.n++;
         counts.set(key, c);
       }
     }
