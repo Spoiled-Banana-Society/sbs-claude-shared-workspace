@@ -1,0 +1,59 @@
+'use client';
+
+import { useMemo } from 'react';
+import { useSWRLike } from '@/hooks/useSWRLike';
+import { fetchJson } from '@/lib/appApiClient';
+import type { PlayoffEntry } from '@/app/api/playoffs/mine/route';
+import type { PlayoffPodRow } from '@/app/api/playoffs/pod/route';
+
+interface MineResponse { live: boolean; entries: PlayoffEntry[] }
+export interface PlayoffLookup {
+  /** True only once the server confirmed playoffs exist AND this wallet's list loaded — never guess "eliminated" before that. */
+  ready: boolean;
+  entries: PlayoffEntry[];
+  /** Find a team's playoff entry by its token / card id, falling back to its regular-season league. */
+  find: (tokenOrCardId: string | undefined | null, leagueId: string | undefined | null) => PlayoffEntry | null;
+}
+
+/** The viewer's teams that made the playoffs. One CDN-cached fetch per wallet; no polling. */
+export function usePlayoffEntries(wallet: string | undefined | null): PlayoffLookup {
+  const w = (wallet || '').toLowerCase();
+  const q = useSWRLike<MineResponse | null>(
+    w ? `playoffs-mine:${w}` : null,
+    ({ signal }) => fetchJson<MineResponse>('/api/playoffs/mine', { signal, query: { wallet: w } }),
+    { enabled: !!w, fallbackData: null, revalidateOnFocus: false },
+  );
+  return useMemo(() => {
+    const data = q.data;
+    const entries = data?.entries ?? [];
+    const byId = new Map<string, PlayoffEntry>();
+    const byLeague = new Map<string, PlayoffEntry[]>();
+    for (const e of entries) {
+      byId.set(e.cardId, e);
+      if (e.token) byId.set(e.token, e);
+      if (e.leagueId) byLeague.set(e.leagueId, [...(byLeague.get(e.leagueId) ?? []), e]);
+    }
+    return {
+      ready: !!data?.live,
+      entries,
+      find: (id, leagueId) => {
+        if (id && byId.has(String(id))) return byId.get(String(id)) ?? null;
+        // No usable id on the row (unlinked promo seat): fall back to the league, only when unambiguous.
+        const l = leagueId ? byLeague.get(String(leagueId).split('::')[0]) : undefined;
+        if ((!id || !/^\d+$/.test(String(id))) && l && l.length === 1) return l[0];
+        return null;
+      },
+    };
+  }, [q.data]);
+}
+
+export interface PlayoffPodData { round: number; pod: number; gameweek: string; started: boolean; advance: number; rows: PlayoffPodRow[] }
+export function usePlayoffPod(round: number | null, pod: number | null): { data: PlayoffPodData | null; loading: boolean } {
+  const key = round && pod ? `playoffs-pod:${round}:${pod}` : null;
+  const q = useSWRLike<PlayoffPodData | null>(
+    key,
+    ({ signal }) => fetchJson<PlayoffPodData>('/api/playoffs/pod', { signal, query: { round: String(round), pod: String(pod) } }),
+    { enabled: !!key, fallbackData: null, revalidateOnFocus: true },
+  );
+  return { data: q.data ?? null, loading: !!key && !q.data };
+}

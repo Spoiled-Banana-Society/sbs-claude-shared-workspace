@@ -15,6 +15,8 @@ import { useMyNfts, useNotOwnedLeagues } from '@/hooks/useMarketplace';
 import { useFounderTeams } from '@/hooks/useFounderTeams';
 import { useCardWinnings } from '@/hooks/useCardWinnings';
 import { useTokenStats } from '@/hooks/useTokenStats';
+import { usePlayoffEntries } from '@/hooks/usePlayoffs';
+import { PlayoffPodModal } from '@/components/standings/PlayoffPodModal';
 import type { League, ContestType } from '@/types';
 import type { MarketplaceTeam } from '@/lib/opensea';
 import { currentWeekNumber, gameweekString } from '@/lib/season';
@@ -188,6 +190,18 @@ export default function StandingsPage() {
 
   const { nicknames, setNickname } = useTeamNicknames();
 
+  // Playoffs (2026-12-15): which of this owner's teams advanced. `playoffs.ready` stays false until the server
+  // confirms playoffs exist and the list loaded, so a slow/failed load can never show a live team as eliminated.
+  const playoffs = usePlayoffEntries(user?.walletAddress);
+  const playoffFor = React.useCallback((l: League) => {
+    if (!playoffs.ready) return undefined;
+    const e = playoffs.find(nftByLeague.get(l.id)?.tokenId ?? l.tokenId, l.id);
+    if (!e || !e.alive || e.stage === 'out') return { kind: 'out' as const, hofTrack: !!e?.hofTrack && !!e?.alive };
+    if (e.stage === 'finals') return { kind: 'finals' as const, hofTrack: e.hofTrack };
+    return { kind: 'pod' as const, pod: e.pod, round: e.round, hofTrack: e.hofTrack, cardId: e.cardId };
+  }, [playoffs, nftByLeague]);
+  const [podView, setPodView] = useState<{ round: number; pod: number; cardId?: string } | null>(null);
+
   const [viewMode, setViewMode] = useState<ViewMode>('myteams');
 
   // Switch to My Teams when auth loads (isLoggedIn starts false, becomes true after auth)
@@ -211,7 +225,7 @@ export default function StandingsPage() {
   // Standing filter (2026-09-15, user ask: "how many of my teams are in 1st / 2nd"). Pure client-side — the
   // numbers are already on every league row, so this costs nothing.
   // 'all' | league place 1–10 | 'top5' (overall weekly top 5). Boris 2026-09-21: show every place they hold, not just 1st/2nd.
-  const [rankFilter, setRankFilter] = useState<'all' | 'top5' | number>('all');
+  const [rankFilter, setRankFilter] = useState<'all' | 'top5' | 'playoffs' | 'finals' | 'hof' | 'out' | number>('all');
   // Type filter persists in the URL (?type=jackpot) so a refresh / hard refresh
   // keeps you on the same tab instead of bouncing back to All.
   const [typeFilter, setTypeFilter] = useState<'all' | 'jackpot' | 'hof' | 'jackhof' | 'pro' | 'founder'>(() => {
@@ -271,6 +285,10 @@ export default function StandingsPage() {
     }
     if (typeof rankFilter === 'number') result = result.filter((l) => l.leagueRank === rankFilter);
     else if (rankFilter === 'top5') result = result.filter((l) => l.weeklyRank > 0 && l.weeklyRank <= 5);
+    else if (rankFilter === 'playoffs') result = result.filter((l) => { const k = playoffFor(l)?.kind; return k === 'pod' || k === 'finals'; });
+    else if (rankFilter === 'finals') result = result.filter((l) => playoffFor(l)?.kind === 'finals');
+    else if (rankFilter === 'hof') result = result.filter((l) => !!playoffFor(l)?.hofTrack);
+    else if (rankFilter === 'out') result = result.filter((l) => playoffFor(l)?.kind === 'out');
 
     // League # query — partial match on the league's display number.
     const lq = leagueQuery.trim().replace(/^#/, '');
@@ -335,6 +353,12 @@ export default function StandingsPage() {
         if (sa !== sb) return sb - sa;
         return leagueNumB - leagueNumA;
       }
+      if (sortOrder === 'rank' && playoffs.ready) {
+        // Playoffs: teams still alive first (Finals, then pods), eliminated last.
+        const g = (l: League) => { const k = playoffFor(l)?.kind; return k === 'finals' ? 0 : k === 'pod' ? 1 : 2; };
+        const ga = g(a), gb = g(b);
+        if (ga !== gb) return ga - gb;
+      }
       if (sortOrder === 'rank') {
         // 1st..10th, unscored teams last; ties by season points, then newest league.
         const ra = a.leagueRank > 0 ? a.leagueRank : 99;
@@ -351,7 +375,7 @@ export default function StandingsPage() {
       return sortOrder === 'oldest' ? idNumA - idNumB : idNumB - idNumA;
     });
     return result;
-  }, [mergedLeagues, teamSearch, sortOrder, typeFilter, rankFilter, leagueQuery, teamQuery, nftByLeague, founderTeamIds]);
+  }, [mergedLeagues, teamSearch, sortOrder, typeFilter, rankFilter, leagueQuery, teamQuery, nftByLeague, founderTeamIds, playoffs.ready, playoffFor]);
 
   // Paginate
   const totalTeamPages = Math.ceil(filteredLeagues.length / TEAMS_PER_PAGE);
@@ -556,6 +580,32 @@ export default function StandingsPage() {
             <div className="space-y-3 mb-6">
               {filteredLeagues.length > 0 ? (
                 <>
+                  {/* Playoff summary — alive / Finals / HOF track / eliminated. Chips filter. */}
+                  {playoffs.ready && (() => {
+                    const kinds = mergedLeagues.map((l) => playoffFor(l));
+                    const alive = kinds.filter((k) => k?.kind === 'pod' || k?.kind === 'finals').length;
+                    const fin = kinds.filter((k) => k?.kind === 'finals').length;
+                    const hofN = kinds.filter((k) => k?.hofTrack).length;
+                    const out = kinds.filter((k) => k?.kind === 'out').length;
+                    const pchip = (key: 'playoffs' | 'finals' | 'hof' | 'out', label: string, tone: string) => (
+                      <button
+                        key={key}
+                        onClick={() => setRankFilter((cur) => (cur === key ? 'all' : key))}
+                        className={`px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border transition-all ${rankFilter === key ? `bg-white/10 border-white/20 ${tone}` : `bg-white/[0.03] border-white/[0.06] ${tone} hover:bg-white/[0.06]`}`}
+                      >
+                        {label}
+                      </button>
+                    );
+                    return (
+                      <div className="flex flex-wrap items-center gap-2 px-1 mb-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-white/40 mr-1">Playoffs</span>
+                        {pchip('playoffs', `Still alive · ${alive}`, 'text-banana')}
+                        {fin > 0 && pchip('finals', `In the Finals · ${fin}`, 'text-banana')}
+                        {hofN > 0 && pchip('hof', `HOF track · ${hofN}`, 'text-hof')}
+                        {out > 0 && pchip('out', `Eliminated · ${out}`, 'text-white/45')}
+                      </div>
+                    );
+                  })()}
                   {/* Standing summary — how many teams sit 1st…10th in their league, top-5 overall this week, money on cards. Chips filter. */}
                   {seasonUiLive() && (() => {
                     const byPlace = new Map<number, number>();
@@ -609,6 +659,8 @@ export default function StandingsPage() {
                         marketplaceTeam={nftByLeague.get(league.id) ?? null}
                         isFounder={founderTeamIds.has(nftByLeague.get(league.id)?.tokenId ?? '')}
                         winningsOnCard={cardWinnings.byToken.get(nftByLeague.get(league.id)?.tokenId ?? league.tokenId ?? '')?.onCard ?? 0}
+                        playoff={playoffFor(league)}
+                        onOpenPod={() => { const p = playoffFor(league); if (p?.kind === 'pod' && p.pod) setPodView({ round: p.round ?? 1, pod: p.pod, cardId: p.cardId }); }}
                         onTransferWinnings={async (l) => {
                           const tok = nftByLeague.get(l.id)?.tokenId ?? l.tokenId;
                           if (!tok) return;
@@ -685,6 +737,10 @@ export default function StandingsPage() {
           onGameweekChange={setGameweek}
           onOpenLeagueDetail={handleOpenLeagueFromLookup}
         />
+      )}
+
+      {podView && (
+        <PlayoffPodModal round={podView.round} pod={podView.pod} highlightCardId={podView.cardId} walletAddress={user?.walletAddress} onClose={() => setPodView(null)} />
       )}
 
       {/* League Detail Modal */}

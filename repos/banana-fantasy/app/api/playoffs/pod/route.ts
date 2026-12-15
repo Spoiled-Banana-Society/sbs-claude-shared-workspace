@@ -1,0 +1,54 @@
+/**
+ * GET /api/playoffs/pod?round=1&pod=47 — the 10 teams in a playoff pod with this round's score (single-week score,
+ * every team starts at 0). Reads 1 pod doc + 10 entries + 10 scored cards; CDN-cached 5 min per pod.
+ * Ties: highest single-slot score, then the next highest (published tiebreak), then seed.
+ */
+import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
+import { getSearchParam, json, jsonError } from '@/lib/api/routeUtils';
+import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
+
+export const dynamic = 'force-dynamic';
+
+export interface PlayoffPodRow { cardId: string; token: string | null; owner: string; leagueName: string; level: string; seed: number; via: string; regularSeasonPoints: number; score: number; rank: number; advancing: boolean }
+
+export async function GET(req: Request) {
+  const limited = rateLimit(req, RATE_LIMITS.general);
+  if (limited) return limited;
+  if (!isFirestoreConfigured()) return jsonError('not configured', 503);
+  const round = Number(getSearchParam(req, 'round') || 1);
+  const pod = Number(getSearchParam(req, 'pod') || 0);
+  if (![1, 2].includes(round) || !Number.isInteger(pod) || pod < 1 || pod > 999) return jsonError('round and pod required', 400);
+  const db = getAdminFirestore();
+  const podDoc = await db.doc(`playoff_pods/2026-r${round}-${pod}`).get();
+  if (!podDoc.exists) return jsonError('pod not found', 404);
+  const p = podDoc.data() as { cards?: string[]; gameweek?: string; advance?: number };
+  const ids = (p.cards ?? []).map(String);
+  const gw = String(p.gameweek ?? '');
+  const [entries, scored] = await Promise.all([
+    db.getAll(...ids.map((id) => db.collection('playoff_entries').doc(id))),
+    db.getAll(...ids.map((id) => db.collection(`draftTokenLeaderboard/${gw}/cards`).doc(id))),
+  ]);
+  const scoreOf = new Map<string, { score: number; slots: number[] }>();
+  for (const s of scored) {
+    const x = (s.data() ?? {}) as { ScoreWeek?: number; Roster?: Record<string, Array<{ ScoreWeek?: number }>> };
+    const slots: number[] = [];
+    for (const pos of ['QB', 'RB', 'WR', 'TE', 'DST']) for (const pl of x.Roster?.[pos] ?? []) slots.push(Number(pl?.ScoreWeek ?? 0));
+    slots.sort((a, b) => b - a);
+    scoreOf.set(s.id, { score: Math.round(Number(x.ScoreWeek ?? 0) * 100) / 100, slots });
+  }
+  const seedKey = round === 2 ? 'r2Seed' : 'r1Seed';
+  const rows = entries.map((e) => {
+    const x = (e.data() ?? {}) as Record<string, unknown>;
+    const sc = scoreOf.get(e.id) ?? { score: 0, slots: [] };
+    return { cardId: e.id, token: x.token ? String(x.token) : null, owner: String(x.owner ?? ''), leagueName: String(x.leagueName ?? ''), level: String(x.level ?? 'Pro'), seed: Number(x[seedKey] ?? 0), via: String(x.via ?? ''), regularSeasonPoints: Number(x.regularSeasonPoints ?? 0), score: sc.score, slots: sc.slots };
+  });
+  rows.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    for (let i = 0; i < Math.max(a.slots.length, b.slots.length); i++) { const d = (b.slots[i] ?? 0) - (a.slots[i] ?? 0); if (d) return d; }
+    return a.seed - b.seed;
+  });
+  const started = rows.some((r) => r.score > 0);
+  const advance = Number(p.advance ?? 2);
+  const out: PlayoffPodRow[] = rows.map(({ slots: _slots, ...r }, i) => ({ ...r, rank: i + 1, advancing: started && i < advance }));
+  return json({ round, pod, gameweek: gw, started, advance, rows: out }, { status: 200, headers: { 'cache-control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' } });
+}

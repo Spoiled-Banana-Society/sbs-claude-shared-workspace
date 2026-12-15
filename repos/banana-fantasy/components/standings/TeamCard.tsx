@@ -33,6 +33,9 @@ interface TeamCardProps {
   winningsOnCard?: number;
   /** Move this card's winnings into the owner's Winnings balance. */
   onTransferWinnings?: (league: League) => void | Promise<void>;
+  /** Playoff status (2026-12-15). undefined = playoffs not loaded/started → render exactly as before. */
+  playoff?: { kind: 'finals' | 'pod' | 'out'; pod?: number | null; round?: number; hofTrack?: boolean } | null;
+  onOpenPod?: () => void;
 }
 
 const typeConfig = {
@@ -43,7 +46,7 @@ const typeConfig = {
   jackhof: { label: 'JackHOF', pill: 'bg-gradient-to-r from-jackpot to-hof', border: 'border-red-500/30', bg: 'bg-gradient-to-b from-red-500/[0.05] via-[#D4AF37]/[0.05] to-transparent', text: 'text-hof' },
 };
 
-export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, walletAddress, marketplaceTeam, isFounder, winningsOnCard, onTransferWinnings }: TeamCardProps) {
+export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, walletAddress, marketplaceTeam, isFounder, winningsOnCard, onTransferWinnings, playoff, onOpenPod }: TeamCardProps) {
   const unreadCount = useUnreadChatCount(league.id, walletAddress);
 
   const mt = marketplaceTeam;
@@ -125,7 +128,7 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
       style={{ animationDelay: `${index * 40}ms` }}
     >
       {/* Obsidian team card image — the hero. Tap → full-screen view. */}
-      <div className="relative aspect-[4/5] bg-[#0d0d12]">
+      <div className={`relative aspect-[4/5] bg-[#0d0d12] ${playoff?.kind === 'out' ? 'opacity-50' : ''}`}>
         {mt?.fillingWheelLevel ? (
           // Wheel-won JP/HOF pass still filling: gold HOF / red Jackpot pass art.
           <Image
@@ -162,12 +165,33 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
           {isFounder && (
             <span className="text-[9px] font-bold uppercase tracking-wider text-white px-2.5 py-1 rounded-full" style={{ background: '#06b6d4' }}>Founder</span>
           )}
+          {playoff?.kind === 'finals' && (
+            <span className="text-[9px] font-bold uppercase tracking-wider text-black bg-banana px-2.5 py-1 rounded-full">Finals</span>
+          )}
+          {playoff?.hofTrack && (
+            <span className="text-[9px] font-bold uppercase tracking-wider text-hof bg-black/60 border border-hof/40 px-2 py-1 rounded-full">HOF Track</span>
+          )}
+          {playoff?.kind === 'out' && (
+            <span className="text-[9px] font-bold uppercase tracking-wider text-white/70 bg-black/70 border border-white/15 px-2 py-1 rounded-full">Eliminated</span>
+          )}
           {isListed && (
             <span className="text-[9px] font-bold uppercase tracking-wider text-green-400 bg-green-500/15 border border-green-500/25 px-2 py-1 rounded-full">
               Listed{typeof mt?.price === 'number' ? ` $${mt.price.toFixed(2)}` : ''}
             </span>
           )}
         </div>
+        {playoff?.kind === 'pod' && playoff.pod ? (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onOpenPod?.(); }}
+            className="absolute bottom-3 left-3 z-20 flex items-center gap-1.5 text-[11px] font-bold text-black bg-banana hover:brightness-110 px-3 py-1.5 rounded-full shadow-lg shadow-black/40"
+          >
+            Playoff Pod #{playoff.pod}
+            <span aria-hidden="true">›</span>
+          </button>
+        ) : playoff?.kind === 'finals' ? (
+          <span className="absolute bottom-3 left-3 z-20 text-[11px] font-bold text-black bg-banana px-3 py-1.5 rounded-full shadow-lg shadow-black/40">In the Finals · Week 17</span>
+        ) : null}
 
         {/* Direct download — no need to open the card first */}
         {mt?.imageUrl && (

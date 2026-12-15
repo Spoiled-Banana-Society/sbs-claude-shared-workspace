@@ -1,0 +1,54 @@
+'use client';
+
+import React from 'react';
+import { usePlayoffPod } from '@/hooks/usePlayoffs';
+import { useDraftRoomUsers } from '@/hooks/useDraftRoomUsers';
+import { bananaPlaceholderName } from '@/utils/helpers';
+import { AvatarWithBadge } from '@/components/badges/AvatarWithBadge';
+
+const ROUND_LABEL: Record<number, string> = { 1: 'Week 15 · Playoff Round 1', 2: 'Week 16 · Playoff Round 2' };
+
+/** A playoff pod: 10 teams, this week's score only, top 2 advance. Opened from a team card on My Teams. */
+export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, onClose }: { round: number; pod: number; highlightCardId?: string | null; walletAddress?: string | null; onClose: () => void }) {
+  const { data, loading } = usePlayoffPod(round, pod);
+  const users = useDraftRoomUsers((data?.rows ?? []).map((r) => r.owner));
+  const me = (walletAddress || '').toLowerCase();
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-label={`Playoff Pod ${pod}`}>
+      <div className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-white/10 bg-[#0f0f15] p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3 mb-1">
+          <div>
+            <h2 className="text-white text-lg font-semibold tracking-tight">Playoff Pod #{pod}</h2>
+            <p className="text-white/45 text-xs mt-0.5">{ROUND_LABEL[round] ?? `Round ${round}`} · top {data?.advance ?? 2} advance</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 shrink-0 rounded-full bg-white/[0.06] text-white/60 hover:text-white hover:bg-white/10">✕</button>
+        </div>
+        <p className="text-white/35 text-[11px] mb-3">{data && !data.started ? 'Everyone starts this round at 0. Scores update as games are played.' : 'This week’s points only. Green = advancing right now.'}</p>
+        {loading ? (
+          <div className="space-y-2">{Array.from({ length: 10 }).map((_, i) => <div key={i} className="h-12 rounded-lg bg-white/[0.03] animate-pulse" />)}</div>
+        ) : !data ? (
+          <p className="text-white/40 text-sm py-8 text-center">Couldn’t load this pod. Close and try again.</p>
+        ) : (
+          <div className="divide-y divide-white/[0.05]">
+            {data.rows.map((r) => {
+              const u = users[r.owner.toLowerCase()];
+              const mine = !!me && r.owner.toLowerCase() === me;
+              const hl = highlightCardId && (r.cardId === highlightCardId || r.token === highlightCardId);
+              return (
+                <div key={r.cardId} className={`flex items-center gap-3 py-2.5 px-1 rounded-lg ${hl ? 'bg-banana/[0.07]' : ''}`}>
+                  <span className={`w-6 text-center text-sm font-bold tabular-nums ${r.advancing ? 'text-green-400' : 'text-white/35'}`}>{data.started ? r.rank : '–'}</span>
+                  <AvatarWithBadge imageUrl={u?.imageUrl ?? null} alt={u?.displayName || 'player'} size={28} equippedBadge={u?.equippedBadge ?? null} ripeness={u?.ripeness ?? null} showBadge={false} useNextImage={false} />
+                  <div className="min-w-0 flex-1">
+                    <p className={`text-sm font-medium break-words ${mine ? 'text-banana' : 'text-white'}`}>{u?.displayName || bananaPlaceholderName(r.owner)}{mine && <span className="ml-1.5 text-[10px] text-banana/60">(You)</span>}</p>
+                    <p className="text-white/40 text-[11px] break-words">Team #{r.token ?? r.cardId} · {r.leagueName}{r.via === 'wildcard' ? ' · Wildcard' : ''} · {r.regularSeasonPoints.toFixed(1)} season</p>
+                  </div>
+                  <span className={`text-sm font-semibold tabular-nums ${r.advancing ? 'text-green-400' : 'text-white'}`}>{r.score.toFixed(2)}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

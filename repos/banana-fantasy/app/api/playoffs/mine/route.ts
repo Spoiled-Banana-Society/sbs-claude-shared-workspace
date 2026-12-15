@@ -1,0 +1,45 @@
+/**
+ * GET /api/playoffs/mine?wallet=0x… — this owner's teams that made the 2026 playoffs (built 2026-12-15 from the
+ * frozen Week 14 standings; collections playoff_entries / playoff_pods / playoff_meta). One indexed query,
+ * CDN-cached 5 min per wallet. Teams NOT returned here did not advance.
+ */
+import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
+import { getSearchParam, json } from '@/lib/api/routeUtils';
+import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
+
+export const dynamic = 'force-dynamic';
+
+export interface PlayoffEntry {
+  cardId: string;
+  token: string | null;
+  leagueId: string | null;
+  leagueName: string;
+  stage: 'round1' | 'round2' | 'finals' | 'out';
+  alive: boolean;
+  finalsDirect: boolean;
+  hofTrack: boolean;
+  via: string;
+  pod: number | null;
+  round: number;
+}
+
+export async function GET(req: Request) {
+  const limited = rateLimit(req, RATE_LIMITS.general);
+  if (limited) return limited;
+  const headers = { 'cache-control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' };
+  const wallet = (getSearchParam(req, 'wallet') || '').toLowerCase();
+  if (!isFirestoreConfigured() || !/^0x[0-9a-f]{40}$/.test(wallet)) return json({ live: false, entries: [] }, { status: 200, headers });
+  const db = getAdminFirestore();
+  const [meta, snap] = await Promise.all([db.doc('playoff_meta/2026').get(), db.collection('playoff_entries').where('owner', '==', wallet).get()]);
+  const entries: PlayoffEntry[] = snap.docs.map((d) => {
+    const x = d.data() as Record<string, unknown>;
+    const stage = String(x.stage ?? 'round1') as PlayoffEntry['stage'];
+    const round = stage === 'finals' ? 3 : stage === 'round2' ? 2 : 1;
+    const pod = stage === 'round2' ? Number(x.r2Pod ?? 0) || null : stage === 'round1' ? Number(x.r1Pod ?? 0) || null : null;
+    return {
+      cardId: d.id, token: x.token ? String(x.token) : null, leagueId: x.leagueId ? String(x.leagueId) : null, leagueName: String(x.leagueName ?? ''),
+      stage, alive: x.alive !== false, finalsDirect: !!x.finalsDirect, hofTrack: !!x.hofTrack, via: String(x.via ?? ''), pod, round,
+    };
+  });
+  return json({ live: meta.exists, entries }, { status: 200, headers });
+}
