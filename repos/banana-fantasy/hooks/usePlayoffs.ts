@@ -40,7 +40,12 @@ export function usePlayoffEntries(wallet: string | undefined | null): PlayoffLoo
         if (id && byId.has(String(id))) return byId.get(String(id)) ?? null;
         // No usable id on the row (unlinked promo seat): fall back to the league, only when unambiguous.
         const l = leagueId ? byLeague.get(String(leagueId).split('::')[0]) : undefined;
-        if ((!id || !/^\d+$/.test(String(id))) && l && l.length === 1) return l[0];
+        if (l && l.length === 1) {
+          // Also fall back when the ENTRY has no real token on it (seat linked to its token after the playoffs were
+          // built — the row then carries a token the entry never had; 28 such teams showed "Eliminated", 12/15).
+          const entryHasRealToken = !!l[0].token && /^\d{1,11}$/.test(l[0].token);
+          if (!id || !/^\d+$/.test(String(id)) || !entryHasRealToken) return l[0];
+        }
         return null;
       },
     };

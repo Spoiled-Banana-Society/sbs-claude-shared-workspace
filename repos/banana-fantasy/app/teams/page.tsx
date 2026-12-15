@@ -756,6 +756,7 @@ export default function StandingsPage() {
           weekOptions={Array.from({ length: currentWeekNumber() }, (_, i) => gameweekString(i + 1))}
           onGameweekChange={setGameweek}
           onOpenLeagueDetail={handleOpenLeagueFromLookup}
+          onOpenMyPods={playoffs.ready && playoffs.entries.some((e) => e.alive && !!e.pod) ? () => setMyPodsOpen(true) : undefined}
         />
       )}
 

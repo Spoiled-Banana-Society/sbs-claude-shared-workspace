@@ -27,6 +27,8 @@ interface LeaderboardViewProps {
   weekOptions?: string[];
   onGameweekChange?: (gameweek: string) => void;
   onOpenLeagueDetail?: (draftId: string, options?: { tab?: string; wallet?: string; name?: string; level?: string }) => void;
+  /** Set only when the signed-in viewer has a team in a playoff pod: shows a My Pods button in the Playoffs section. */
+  onOpenMyPods?: () => void;
 }
 
 /** League fields off a global-leaderboard row (the /api/leaderboard route adds them). */
@@ -62,7 +64,7 @@ const filterPills: { id: LevelFilter; label: string; color: string }[] = [
 
 const PAGE_SIZE = 20;
 
-export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpenLeagueDetail }: LeaderboardViewProps) {
+export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpenLeagueDetail, onOpenMyPods }: LeaderboardViewProps) {
   const [level, setLevel] = useState<LevelFilter>('all');
   // Weekly is the default view (Boris 2026-09-21): the week's race is what people check in-season; Season is the right tab.
   const [sortFieldState, setSortField] = useState<SortField>('WeekScore');
@@ -220,7 +222,10 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
       </div>
 
       {inPlayoffs && (
-        <p className="mb-4 text-xs text-white/45">Week {queryWeek} playoff scores · only teams still alive · every team starts each round at 0</p>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-white/45">Week {queryWeek} playoff scores · only teams still alive · every team starts each round at 0</p>
+          {onOpenMyPods && <button type="button" onClick={onOpenMyPods} className="shrink-0 px-3 py-1.5 rounded-[10px] text-[12px] font-bold bg-banana text-black hover:bg-banana-dark transition-colors">My Pods ›</button>}
+        </div>
       )}
       {inRegular && (
         <div className="flex flex-wrap items-center gap-3 mb-4">
