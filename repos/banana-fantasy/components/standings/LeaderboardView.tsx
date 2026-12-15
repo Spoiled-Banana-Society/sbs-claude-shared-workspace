@@ -10,7 +10,7 @@ import { getTruncatedAccountName, bananaPlaceholderName } from '@/utils/helpers'
 import type { LeaderboardEntry } from '@/types';
 import { AvatarWithBadge } from '@/components/badges/AvatarWithBadge';
 import { HofTrackModal } from '@/components/standings/HofTrackModal';
-import { currentWeekNumber } from '@/lib/season';
+import { currentWeekNumber, gameweekString } from '@/lib/season';
 import { PlayoffPodModal } from '@/components/standings/PlayoffPodModal';
 
 /** Owner wallet off a global-leaderboard row, whatever the Go API named it. */
@@ -65,7 +65,19 @@ const PAGE_SIZE = 20;
 export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpenLeagueDetail }: LeaderboardViewProps) {
   const [level, setLevel] = useState<LevelFilter>('all');
   // Weekly is the default view (Boris 2026-09-21): the week's race is what people check in-season; Season is the right tab.
-  const [sortField, setSortField] = useState<SortField>('WeekScore');
+  const [sortFieldState, setSortField] = useState<SortField>('WeekScore');
+  // Playoffs (Weeks 15–17, Boris 2026-12-15). Three sections: Playoffs (default — this round's points, only teams
+  // still alive, week picker 15–17) · Regular Season (the board exactly as it was all season: Weekly/Season +
+  // weeks 1–14, so nothing from the season is lost) · HOF. Before Week 15 none of this applies.
+  const playoffsOn = currentWeekNumber() >= 15;
+  const [section, setSection] = useState<'playoffs' | 'regular'>('playoffs');
+  const inPlayoffs = playoffsOn && section === 'playoffs';
+  const inRegular = playoffsOn && section === 'regular';
+  const sortField: SortField = inPlayoffs ? 'WeekScore' : sortFieldState;
+  const propWeek = Number(gameweek.match(/(\d+)$/)?.[1] ?? 0);
+  const queryGw = inPlayoffs ? (propWeek >= 15 ? gameweek : gameweekString(currentWeekNumber())) : inRegular ? (propWeek >= 1 && propWeek <= 14 ? gameweek : gameweekString(14)) : gameweek;
+  const queryWeek = Number(queryGw.match(/(\d+)$/)?.[1] ?? 0);
+  const sectionWeeks = useMemo(() => (weekOptions ?? []).filter((gw) => { const n = Number(gw.match(/(\d+)$/)?.[1] ?? 0); return inPlayoffs ? n >= 15 : inRegular ? n <= 14 : true; }), [weekOptions, inPlayoffs, inRegular]);
   // Weekly overall top-5 are the prize spots (Boris 2026-09-15): $250/$100/$50/$35/$20, weeks 1–14 (mirrors v2_contests/1).
 
   const [page, setPage] = useState(0);
@@ -76,33 +88,20 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
   const [leagueLookup, setLeagueLookup] = useState<string | null>(null);
   const [leagueLookupName, setLeagueLookupName] = useState<string | null>(null);
 
-  // Playoffs (Weeks 15–17, Boris 2026-12-15): Weekly = this round's score (what decides the playoffs).
-  // "Season" becomes "Regular Season", frozen at the final Week 14 standings — season totals keep growing during the
-  // playoffs but no longer decide anything, so showing them live would mislead.
-  const playoffsOn = currentWeekNumber() >= 15;
-  const REG_SEASON_FINAL_GW = '2026REG-14';
-  const queryGw = playoffsOn && sortField === 'SeasonScore' ? REG_SEASON_FINAL_GW : gameweek;
-  const [aliveOnly, setAliveOnly] = useState(false);
-  const showAliveOnly = playoffsOn && sortField === 'WeekScore' && aliveOnly;
-  const cacheKey = `leaderboard:${queryGw}:${level}:${sortField}:${showAliveOnly ? 'alive' : 'all'}`;
-  const { data: rawEntries, isValidating } = useSWRLike<LeaderboardEntry[]>(
+  const cacheKey = `leaderboard:${queryGw}:${level}:${sortField}:${inPlayoffs ? 'alive' : 'all'}`;
+  const { data: entries, isValidating } = useSWRLike<LeaderboardEntry[]>(
     cacheKey,
     ({ signal }) =>
       fetchJson<LeaderboardEntry[]>('/api/leaderboard', {
         signal,
-        // "Playoff teams only" filters the rows we already load; ask for a deeper page so enough alive teams remain.
-        query: { gameweek: queryGw, level, orderBy: sortField, limit: showAliveOnly ? '500' : '200' },
+        query: { gameweek: queryGw, level, orderBy: sortField, limit: '200', ...(inPlayoffs ? { alive: '1' } : {}) },
       }),
     { fallbackData: [], persist: true },
-  );
-  const entries = useMemo(
-    () => (showAliveOnly ? (rawEntries ?? []).filter((e) => !!(e as { playoffStage?: string }).playoffStage) : rawEntries),
-    [rawEntries, showAliveOnly],
   );
 
   // Only once real weekly scores exist (Boris 2026-09-15: before the week's first game everyone is 0 and the
   // "top 5" is meaningless). Uses the loaded rows, so it flips on by itself once games start.
-  const weeklyPrizeView = sortField === 'WeekScore' && level === 'all' && (entries ?? []).slice(0, 5).some((e) => Number((e as { weeklyScore?: number }).weeklyScore ?? 0) > 0);
+  const weeklyPrizeView = queryWeek <= 14 && sortField === 'WeekScore' && level === 'all' && (entries ?? []).slice(0, 5).some((e) => Number((e as { weeklyScore?: number }).weeklyScore ?? 0) > 0);
 
   // Client-side pagination
   const totalPages = Math.ceil((entries?.length ?? 0) / PAGE_SIZE);
@@ -205,57 +204,46 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
         </div>
 
         <div className="flex items-center gap-1 bg-white/[0.04] rounded-lg p-0.5">
-          <button
-            onClick={() => { setSortField('WeekScore'); setPage(0); }}
-            className={`text-xs px-3 py-1.5 rounded-md transition-colors ${
-              sortField === 'WeekScore' ? 'bg-banana text-black font-semibold' : 'text-white/50 hover:text-white/70'
-            }`}
-          >
-            Weekly
-          </button>
-          <button
-            onClick={() => { setSortField('SeasonScore'); setPage(0); }}
-            className={`text-xs px-3 py-1.5 rounded-md transition-colors ${
-              // In the playoffs Regular Season is reference only — a quiet tab, never the yellow one (Boris 2026-12-15).
-              sortField === 'SeasonScore' ? (playoffsOn ? 'bg-white/10 text-white/80' : 'bg-banana text-black font-semibold') : (playoffsOn ? 'text-white/35 hover:text-white/60' : 'text-white/50 hover:text-white/70')
-            }`}
-          >
-            {playoffsOn ? 'Regular Season' : 'Season'}
-          </button>
-          {/* Playoffs: HOF standings sit beside Weekly / Season as a quiet third tab (Boris 2026-12-15). */}
-          {Number(gameweek.match(/(\d+)$/)?.[1] ?? 0) >= 15 && (
-            <button
-              onClick={() => setHofOpen(true)}
-              className="text-xs px-3 py-1.5 rounded-md transition-colors text-hof/80 hover:text-hof"
-            >
-              HOF
-            </button>
+          {playoffsOn ? (
+            <>
+              <button onClick={() => { setSection('playoffs'); setPage(0); }} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${inPlayoffs ? 'bg-banana text-black font-semibold' : 'text-white/50 hover:text-white/70'}`}>Playoffs</button>
+              <button onClick={() => { setSection('regular'); setPage(0); }} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${inRegular ? 'bg-white/10 text-white/80' : 'text-white/35 hover:text-white/60'}`}>Regular Season</button>
+              <button onClick={() => setHofOpen(true)} className="text-xs px-3 py-1.5 rounded-md transition-colors text-hof/80 hover:text-hof">HOF</button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => { setSortField('WeekScore'); setPage(0); }} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${sortField === 'WeekScore' ? 'bg-banana text-black font-semibold' : 'text-white/50 hover:text-white/70'}`}>Weekly</button>
+              <button onClick={() => { setSortField('SeasonScore'); setPage(0); }} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${sortField === 'SeasonScore' ? 'bg-banana text-black font-semibold' : 'text-white/50 hover:text-white/70'}`}>Season</button>
+            </>
           )}
         </div>
       </div>
 
-      {playoffsOn && sortField === 'WeekScore' && (
-        <label className="flex items-center gap-2 mb-4 text-xs text-white/60 cursor-pointer select-none w-fit">
-          <input type="checkbox" checked={aliveOnly} onChange={(e) => { setAliveOnly(e.target.checked); setPage(0); }} className="accent-[#fbbf24] w-3.5 h-3.5" />
-          Playoff teams only
-        </label>
+      {inPlayoffs && (
+        <p className="mb-4 text-xs text-white/45">Week {queryWeek} playoff scores · only teams still alive · every team starts each round at 0</p>
       )}
-      {playoffsOn && sortField === 'SeasonScore' && (
-        <p className="mb-4 text-xs text-white/45">Final regular-season standings (Weeks 1–14). The playoffs are decided by each week&apos;s score — see Weekly.</p>
+      {inRegular && (
+        <div className="flex flex-wrap items-center gap-3 mb-4">
+          <div className="flex items-center gap-1 bg-white/[0.04] rounded-lg p-0.5">
+            <button onClick={() => { setSortField('WeekScore'); setPage(0); }} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${sortField === 'WeekScore' ? 'bg-white/15 text-white font-semibold' : 'text-white/45 hover:text-white/70'}`}>Weekly</button>
+            <button onClick={() => { setSortField('SeasonScore'); setPage(0); }} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${sortField === 'SeasonScore' ? 'bg-white/15 text-white font-semibold' : 'text-white/45 hover:text-white/70'}`}>Season</button>
+          </div>
+          <span className="text-xs text-white/40">Weeks 1–14 · final standings</span>
+        </div>
       )}
       {/* Week picker — only once more than one week exists (season 2026-09-14:
           Week 1 stays viewable after the Tuesday 3am PT rollover). */}
-      {weekOptions && weekOptions.length > 1 && onGameweekChange && !(playoffsOn && sortField === 'SeasonScore') && (
+      {sectionWeeks.length > 1 && onGameweekChange && (
         <div className="flex flex-wrap items-center gap-2 mb-5">
           <span className="text-[11px] uppercase tracking-wide text-white/30 font-semibold">Week</span>
-          {weekOptions.map((gw) => {
+          {sectionWeeks.map((gw) => {
             const n = gw.match(/(\d+)$/)?.[1] ?? gw;
             return (
               <button
                 key={gw}
                 onClick={() => { onGameweekChange(gw); setPage(0); }}
                 className={`text-xs font-semibold px-3 py-1.5 rounded-full transition-all ${
-                  gw === gameweek ? 'bg-white/20 text-white ring-1 ring-white/30' : 'bg-white/[0.04] text-white/40 hover:text-white/60'
+                  gw === queryGw ? 'bg-white/20 text-white ring-1 ring-white/30' : 'bg-white/[0.04] text-white/40 hover:text-white/60'
                 }`}
               >
                 {n}
@@ -423,11 +411,11 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
       {pageEntries.length > 0 && (
         <div className="rounded-xl border border-white/[0.06] overflow-hidden">
           {/* Header */}
-          <div className="grid grid-cols-[40px_1fr_80px_80px] sm:grid-cols-[50px_1fr_100px_100px] gap-2 px-4 py-3 bg-white/[0.03] border-b border-white/[0.06]">
+          <div className={`${inPlayoffs ? 'grid grid-cols-[40px_1fr_80px] sm:grid-cols-[50px_1fr_100px] gap-2' : 'grid grid-cols-[40px_1fr_80px_80px] sm:grid-cols-[50px_1fr_100px_100px] gap-2'} px-4 py-3 bg-white/[0.03] border-b border-white/[0.06]`}>
             <div className="text-[10px] uppercase tracking-wider text-white/30 font-medium">#</div>
             <div className="text-[10px] uppercase tracking-wider text-white/30 font-medium">Player</div>
-            <div className={`text-[10px] uppercase tracking-wider font-medium text-right ${sortField === 'WeekScore' ? 'text-white/70' : 'text-white/30'}`}>Weekly</div>
-            <div className={`text-[10px] uppercase tracking-wider font-medium text-right ${sortField === 'SeasonScore' ? 'text-white/70' : 'text-white/30'}`}>Season</div>
+            <div className={`text-[10px] uppercase tracking-wider font-medium text-right ${sortField === 'WeekScore' ? 'text-white/70' : 'text-white/30'}`}>{inPlayoffs ? `Week ${queryWeek}` : 'Weekly'}</div>
+            {!inPlayoffs && <div className={`text-[10px] uppercase tracking-wider font-medium text-right ${sortField === 'SeasonScore' ? 'text-white/70' : 'text-white/30'}`}>Season</div>}
           </div>
 
           {/* Rows */}
@@ -442,7 +430,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
                 onClick={clickable ? () => onOpenLeagueDetail!(lg!.id, { tab: 'standings', wallet: rowWallet(entry) || undefined, name: lg!.name, level: lg!.level }) : undefined}
                 role={clickable ? 'button' : undefined}
                 className={`
-                  grid grid-cols-[40px_1fr_80px_80px] sm:grid-cols-[50px_1fr_100px_100px] gap-2 px-4 py-3 items-center transition-colors
+                  ${inPlayoffs ? 'grid grid-cols-[40px_1fr_80px] sm:grid-cols-[50px_1fr_100px] gap-2' : 'grid grid-cols-[40px_1fr_80px_80px] sm:grid-cols-[50px_1fr_100px_100px] gap-2'} px-4 py-3 items-center transition-colors
                   ${clickable ? 'cursor-pointer' : ''}
                   ${entry.isCurrentUser ? 'bg-banana/[0.08] hover:bg-banana/[0.12]' : 'hover:bg-white/[0.04]'}
                 `}
@@ -523,9 +511,11 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
                 <div className={`text-right text-sm ${sortField === 'WeekScore' ? `font-semibold ${entry.isCurrentUser ? 'text-banana' : 'text-white'}` : 'text-white/60'}`}>
                   {formatScore(entry.weeklyScore)}
                 </div>
-                <div className={`text-right text-sm ${sortField === 'SeasonScore' ? `font-semibold ${entry.isCurrentUser ? 'text-banana' : 'text-white'}` : 'text-white/60'}`}>
-                  {formatScore(entry.seasonScore)}
-                </div>
+                {!inPlayoffs && (
+                  <div className={`text-right text-sm ${sortField === 'SeasonScore' ? `font-semibold ${entry.isCurrentUser ? 'text-banana' : 'text-white'}` : 'text-white/60'}`}>
+                    {formatScore(entry.seasonScore)}
+                  </div>
+                )}
               </div>
               );
             })}

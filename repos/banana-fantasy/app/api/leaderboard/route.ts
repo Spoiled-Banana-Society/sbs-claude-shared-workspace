@@ -47,6 +47,10 @@ export async function GET(req: Request) {
     if (levelRaw !== 'all' && !level) return jsonError('Invalid level', 400);
     const limit = Math.min(500, Math.max(1, parseInt(getSearchParam(req, 'limit') || '200', 10) || 200));
     const me = (getSearchParam(req, 'wallet') || '').toLowerCase();
+    // Playoffs section of the leaderboard (2026-12-15): only teams still alive. Firestore can't join, so read a
+    // deeper slice by score and keep the alive ones (≈1 in 5 teams made it). Still CDN-cached 5 min.
+    const aliveOnly = getSearchParam(req, 'alive') === '1';
+    const fetchN = aliveOnly ? Math.min(1500, limit * 6) : limit;
 
     const db = getAdminFirestore();
     const col = db.collection(`draftTokenLeaderboard/${gameweek}/cards`);
@@ -54,13 +58,13 @@ export async function GET(req: Request) {
     try {
       let q = col.orderBy(orderField, 'desc');
       if (level) q = q.where('Level', '==', level);
-      docs = (await q.limit(limit).get()).docs;
+      docs = (await q.limit(fetchN).get()).docs;
     } catch (err) {
       // Level + score composite index still building (created 9/9): order
       // only, filter the level in memory from a deeper slice.
       if (!level || !/index/i.test(String((err as Error)?.message))) throw err;
       const wide = await col.orderBy(orderField, 'desc').limit(3000).get();
-      docs = wide.docs.filter((d) => d.get('Level') === level).slice(0, limit);
+      docs = wide.docs.filter((d) => d.get('Level') === level).slice(0, fetchN);
     }
 
     // No weekly scores yet (before the week's first game everyone is 0 → arbitrary order): serve season order
@@ -68,7 +72,15 @@ export async function GET(req: Request) {
     if (orderField === 'ScoreWeek' && (docs.length === 0 || Number(docs[0].get('ScoreWeek') ?? 0) <= 0)) {
       let q2 = col.orderBy('ScoreSeason', 'desc');
       if (level) q2 = q2.where('Level', '==', level);
-      docs = (await q2.limit(limit).get()).docs;
+      docs = (await q2.limit(fetchN).get()).docs;
+    }
+    if (aliveOnly && docs.length) {
+      const alive = new Set<string>();
+      for (let i = 0; i < docs.length; i += 300) {
+        const ents = await db.getAll(...docs.slice(i, i + 300).map((d) => db.collection('playoff_entries').doc(d.id)), { fieldMask: ['alive'] });
+        for (const e of ents) if (e.exists && (e.data() as { alive?: boolean }).alive !== false) alive.add(e.id);
+      }
+      docs = docs.filter((d) => alive.has(d.id)).slice(0, limit);
     }
     // Players still to play this week (Boris 2026-09-21: "2/15 players left"). The scorer writes the week's
     // games + states to stats/{gw}; NFL teams with a game not yet final = "left". One extra doc read per request
