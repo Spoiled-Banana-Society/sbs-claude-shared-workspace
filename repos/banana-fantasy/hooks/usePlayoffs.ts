@@ -57,3 +57,17 @@ export function usePlayoffPod(round: number | null, pod: number | null): { data:
   );
   return { data: q.data ?? null, loading: !!key && !q.data };
 }
+
+export type { MyPod, MyPodTeam } from '@/app/api/playoffs/mypods/route';
+import type { MyPod as MyPodT } from '@/app/api/playoffs/mypods/route';
+/** Every pod the viewer has a team in, with each team's standing. Fetched only while the My Pods view is open. */
+export function useMyPods(wallet: string | undefined | null, enabled: boolean): { pods: MyPodT[] | null; loading: boolean } {
+  const w = (wallet || '').toLowerCase();
+  const key = w && enabled ? `playoffs-mypods:${w}` : null;
+  const q = useSWRLike<{ pods: MyPodT[] } | null>(
+    key,
+    ({ signal }) => fetchJson<{ pods: MyPodT[] }>('/api/playoffs/mypods', { signal, query: { wallet: w } }),
+    { enabled: !!key, fallbackData: null, revalidateOnFocus: true },
+  );
+  return { pods: q.data?.pods ?? null, loading: !!key && !q.data };
+}
