@@ -207,8 +207,8 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
           {playoffsOn ? (
             <>
               <button onClick={() => { setSection('playoffs'); setPage(0); }} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${inPlayoffs ? 'bg-banana text-black font-semibold' : 'text-white/50 hover:text-white/70'}`}>Playoffs</button>
-              <button onClick={() => { setSection('regular'); setPage(0); }} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${inRegular ? 'bg-white/10 text-white/80' : 'text-white/35 hover:text-white/60'}`}>Regular Season</button>
               <button onClick={() => setHofOpen(true)} className="text-xs px-3 py-1.5 rounded-md transition-colors text-hof/80 hover:text-hof">HOF</button>
+              <button onClick={() => { setSection('regular'); setPage(0); }} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${inRegular ? 'bg-white/10 text-white/80' : 'text-white/35 hover:text-white/60'}`}>Regular Season</button>
             </>
           ) : (
             <>
