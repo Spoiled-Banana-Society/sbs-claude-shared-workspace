@@ -216,7 +216,8 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
           <button
             onClick={() => { setSortField('SeasonScore'); setPage(0); }}
             className={`text-xs px-3 py-1.5 rounded-md transition-colors ${
-              sortField === 'SeasonScore' ? 'bg-banana text-black font-semibold' : 'text-white/50 hover:text-white/70'
+              // In the playoffs Regular Season is reference only — a quiet tab, never the yellow one (Boris 2026-12-15).
+              sortField === 'SeasonScore' ? (playoffsOn ? 'bg-white/10 text-white/80' : 'bg-banana text-black font-semibold') : (playoffsOn ? 'text-white/35 hover:text-white/60' : 'text-white/50 hover:text-white/70')
             }`}
           >
             {playoffsOn ? 'Regular Season' : 'Season'}
