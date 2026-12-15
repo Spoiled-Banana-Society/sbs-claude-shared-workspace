@@ -10,6 +10,7 @@ import { getTruncatedAccountName, bananaPlaceholderName } from '@/utils/helpers'
 import type { LeaderboardEntry } from '@/types';
 import { AvatarWithBadge } from '@/components/badges/AvatarWithBadge';
 import { HofTrackModal } from '@/components/standings/HofTrackModal';
+import { PlayoffPodModal } from '@/components/standings/PlayoffPodModal';
 
 /** Owner wallet off a global-leaderboard row, whatever the Go API named it. */
 function rowWallet(entry: unknown): string | null {
@@ -68,6 +69,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
 
   const [page, setPage] = useState(0);
   const [hofOpen, setHofOpen] = useState(false);
+  const [podView, setPodView] = useState<{ round: number; pod: number; cardId?: string } | null>(null);
   const [leftOpen, setLeftOpen] = useState<string | null>(null); // row whose "N/15 left" list is expanded
   const [leagueInput, setLeagueInput] = useState('');
   const [leagueLookup, setLeagueLookup] = useState<string | null>(null);
@@ -165,6 +167,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
   return (
     <div>
       {hofOpen && <HofTrackModal onClose={() => setHofOpen(false)} />}
+      {podView && <PlayoffPodModal round={podView.round} pod={podView.pod} highlightCardId={podView.cardId} onClose={() => setPodView(null)} />}
       {/* Playoffs (Weeks 15–17): the Hall of Fame bonus track has its own standings. */}
       {Number(gameweek.match(/(\d+)$/)?.[1] ?? 0) >= 15 && (
         <div className="mb-3">
@@ -476,6 +479,16 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
                     <p className="text-white/55 text-xs break-words flex flex-wrap items-center gap-x-1.5">
                       <span>{entry.teamName}</span>
                       {(() => { const t = levelTag(String((entry as { level?: string }).level ?? '')); return t ? <span className={`text-[10px] font-semibold px-1.5 py-px rounded-full ${t.cls}`}>{t.label}</span> : null; })()}
+                      {(() => {
+                        const pe = entry as { playoffStage?: string; playoffPod?: number; playoffRound?: number; cardId?: string };
+                        if (pe.playoffStage === 'finals') return <span className="text-[10px] font-bold px-1.5 py-px rounded-full bg-banana text-black">Finals</span>;
+                        if (!pe.playoffPod) return null;
+                        return (
+                          <button type="button" onClick={(e) => { e.stopPropagation(); setPodView({ round: pe.playoffRound ?? 1, pod: pe.playoffPod!, cardId: pe.cardId }); }} className="text-[10px] font-bold px-1.5 py-px rounded-full bg-banana/15 text-banana hover:bg-banana/25 whitespace-nowrap">
+                            Pod #{pe.playoffPod} ›
+                          </button>
+                        );
+                      })()}
                     </p>
                   )}
                   </div>

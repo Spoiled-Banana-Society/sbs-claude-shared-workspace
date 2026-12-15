@@ -124,6 +124,20 @@ export async function GET(req: Request) {
         ...(() => { if (!teamsLeft.size) return { playersLeft: [] as string[], rosterSize: 0 }; const r = playersLeftOf(d); return { playersLeft: r.left, rosterSize: r.size }; })(),
       };
     });
+    // Playoffs (2026-12-15): tag each row with its playoff pod / Finals so the board can open the pod.
+    try {
+      if (rows.length && (await db.doc('playoff_meta/2026').get()).exists) {
+        const ents = await db.getAll(...rows.map((r) => db.collection('playoff_entries').doc(r.cardId)), { fieldMask: ['stage', 'alive', 'r1Pod', 'r2Pod'] });
+        ents.forEach((e, i) => {
+          const x = e.data() as { stage?: string; alive?: boolean; r1Pod?: number; r2Pod?: number } | undefined;
+          if (!x || x.alive === false) return;
+          const r = rows[i] as Row & { playoffStage?: string; playoffPod?: number; playoffRound?: number };
+          r.playoffStage = String(x.stage ?? '');
+          if (x.stage === 'round1' && x.r1Pod) { r.playoffPod = Number(x.r1Pod); r.playoffRound = 1; }
+          if (x.stage === 'round2' && x.r2Pod) { r.playoffPod = Number(x.r2Pod); r.playoffRound = 2; }
+        });
+      }
+    } catch { /* tags are optional */ }
     // Bought teams show the current holder, not the drafter (GatorMAB, Team #13147).
     const tokOf = (r: Row) => (/^\d+$/.test(r.cardId) ? r.cardId : String(r.teamName.match(/^Team #(\d+)/)?.[1] ?? ''));
     const holders = await resolveHolders(db, rows.map(tokOf).filter(Boolean));

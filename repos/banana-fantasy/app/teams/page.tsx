@@ -15,6 +15,7 @@ import { useMyNfts, useNotOwnedLeagues } from '@/hooks/useMarketplace';
 import { useFounderTeams } from '@/hooks/useFounderTeams';
 import { useCardWinnings } from '@/hooks/useCardWinnings';
 import { useTokenStats } from '@/hooks/useTokenStats';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { usePlayoffEntries } from '@/hooks/usePlayoffs';
 import { PlayoffPodModal } from '@/components/standings/PlayoffPodModal';
 import { HofTrackModal } from '@/components/standings/HofTrackModal';
@@ -209,11 +210,14 @@ export default function StandingsPage() {
   // Switch to My Teams when auth loads (isLoggedIn starts false, becomes true after auth)
   // `?view=leaderboard` (home-page Leaderboard button, 2026-09-10) opens the
   // leaderboard directly instead of My Teams — only once the season UI is live.
+  // The view lives in the URL (?view=leaderboard). 2026-12-15 (Boris): from the leaderboard, tapping "Teams" in the
+  // header did nothing because it was the same route with only local state — now any link to /teams returns here.
+  const router = useRouter();
+  const [urlView, setUrlView] = useState<string | null>(null);
   React.useEffect(() => {
     if (!isLoggedIn) return;
-    const wantsLeaderboard = seasonUiLive() && new URLSearchParams(window.location.search).get('view') === 'leaderboard';
-    setViewMode(wantsLeaderboard ? 'leaderboard' : 'myteams');
-  }, [isLoggedIn]);
+    setViewMode(seasonUiLive() && urlView === 'leaderboard' ? 'leaderboard' : 'myteams');
+  }, [isLoggedIn, urlView]);
 
   const [gameweek, setGameweek] = useState<string>(currentGameweek);
   const [teamSearch, setTeamSearch] = useState<string[]>([]);
@@ -439,6 +443,7 @@ export default function StandingsPage() {
 
   return (
     <div className="w-full px-4 sm:px-8 lg:px-12 py-8 max-w-5xl mx-auto">
+      <React.Suspense fallback={null}><ViewParamSync onView={setUrlView} /></React.Suspense>
       {/* Page header — pure My Teams for now. The Week selector + My Teams /
           Leaderboard toggle return when the season starts (scores exist). */}
       <div className="flex flex-wrap items-start justify-between gap-3 mb-8">
@@ -450,6 +455,11 @@ export default function StandingsPage() {
             <p className="text-white/40 text-sm mt-1">View the global leaderboard</p>
           )}
         </div>
+        {viewMode !== 'myteams' && isLoggedIn && (
+          <button type="button" onClick={() => router.push('/teams', { scroll: false })} className="px-3 py-2 text-sm font-medium text-banana/90 hover:text-banana border border-banana/30 hover:border-banana/50 rounded-lg transition-all flex-shrink-0">
+            My Teams
+          </button>
+        )}
         {/* Exposure + Marketplace — on the right of the Teams header, same spot
             and treatment as Rankings on the drafting page. Exposure is a view
             of this same roster; Marketplace is where you buy/sell these teams. */}
@@ -459,7 +469,7 @@ export default function StandingsPage() {
             {seasonUiLive() && (
               <button
                 type="button"
-                onClick={() => setViewMode('leaderboard')}
+                onClick={() => router.push('/teams?view=leaderboard', { scroll: false })}
                 className="px-3 py-2 text-sm font-medium text-banana/90 hover:text-banana border border-banana/30 hover:border-banana/50 rounded-lg transition-all"
               >
                 Leaderboard
@@ -763,4 +773,11 @@ export default function StandingsPage() {
       )}
     </div>
   );
+}
+
+/** Reads ?view= from the URL (needs its own Suspense boundary) and reports it up. */
+function ViewParamSync({ onView }: { onView: (v: string | null) => void }) {
+  const v = useSearchParams()?.get('view') ?? null;
+  React.useEffect(() => { onView(v); }, [v, onView]);
+  return null;
 }
