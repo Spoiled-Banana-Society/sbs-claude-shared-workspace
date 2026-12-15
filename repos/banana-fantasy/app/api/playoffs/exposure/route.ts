@@ -1,0 +1,47 @@
+/**
+ * GET /api/playoffs/exposure?wallet=0x… — exposure across ONLY this owner's teams still alive in the playoffs
+ * (Boris 2026-12-15). Same shape as /api/exposure so the Exposure page can swap data sets. One indexed query +
+ * one marketplace_index read per alive team (rosters are already stored there); CDN-cached 5 min per wallet.
+ */
+import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
+import { getSearchParam, json } from '@/lib/api/routeUtils';
+import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(req: Request) {
+  const limited = rateLimit(req, RATE_LIMITS.general);
+  if (limited) return limited;
+  const headers = { 'cache-control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' };
+  const wallet = (getSearchParam(req, 'wallet') || '').toLowerCase();
+  const empty = { live: false, username: '', totalDrafts: 0, exposures: [] };
+  if (!isFirestoreConfigured() || !/^0x[0-9a-f]{40}$/.test(wallet)) return json(empty, { status: 200, headers });
+  const db = getAdminFirestore();
+  const [meta, snap] = await Promise.all([db.doc('playoff_meta/2026').get(), db.collection('playoff_entries').where('owner', '==', wallet).get()]);
+  if (!meta.exists) return json(empty, { status: 200, headers });
+  const tokens = snap.docs.filter((d) => (d.data() as { alive?: boolean }).alive !== false).map((d) => String((d.data() as { token?: string | null }).token ?? '')).filter((t) => /^\d+$/.test(t));
+  const counts = new Map<string, { n: number; adp: number; adpN: number; pick: number; pickN: number }>();
+  let teams = 0;
+  for (let i = 0; i < tokens.length; i += 300) {
+    const docs = await db.getAll(...tokens.slice(i, i + 300).map((t) => db.collection('marketplace_index').doc(t)), { fieldMask: ['players'] });
+    for (const d of docs) {
+      const players = ((d.data() as { players?: Array<{ team?: string; pos?: string; adp?: number; pick?: number }> } | undefined)?.players) ?? [];
+      if (!players.length) continue;
+      teams++;
+      for (const p of players) {
+        const key = `${String(p.team ?? '').toUpperCase()} ${String(p.pos ?? '').toUpperCase()}`.trim();
+        if (!key.includes(' ')) continue;
+        const c = counts.get(key) ?? { n: 0, adp: 0, adpN: 0, pick: 0, pickN: 0 };
+        c.n++;
+        if (Number(p.adp) > 0) { c.adp += Number(p.adp); c.adpN++; }
+        if (Number(p.pick) > 0) { c.pick += Number(p.pick); c.pickN++; }
+        counts.set(key, c);
+      }
+    }
+  }
+  const exposures = Array.from(counts, ([teamPosition, c]) => {
+    const [team, position] = teamPosition.split(' ');
+    return { team, position, teamPosition, drafts: c.n, totalDrafts: teams, exposure: teams ? Math.round((c.n / teams) * 100) : 0, displayName: `${team}-${position}`, ...(c.adpN ? { adp: Math.round(c.adp / c.adpN) } : {}), ...(c.pickN ? { avgPick: Math.round((c.pick / c.pickN) * 10) / 10 } : {}) };
+  }).sort((a, b) => b.drafts - a.drafts);
+  return json({ live: true, username: '', totalDrafts: teams, exposures }, { status: 200, headers });
+}

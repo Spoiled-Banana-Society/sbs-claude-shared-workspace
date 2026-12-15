@@ -14,6 +14,8 @@ import {
 } from '@/lib/exposureUtils';
 import { getTeamPosition, getTeamPositionDepthChart } from '@/lib/teamPositions';
 import { useExposure } from '@/hooks/useExposure';
+import { useSWRLike } from '@/hooks/useSWRLike';
+import { fetchJson } from '@/lib/appApiClient';
 import { useLeagues } from '@/hooks/useLeagues';
 import { useAuth } from '@/hooks/useAuth';
 import { Modal } from '@/components/ui/Modal';
@@ -53,9 +55,21 @@ type SortField = 'exposure' | 'adp';
 
 // ─── Page ────────────────────────────────────────────────────────────────
 
+type PlayoffExposure = NonNullable<ReturnType<typeof useExposure>['data']> & { live?: boolean };
+
 export default function ExposurePage() {
   const exposureQuery = useExposure();
-  const userExposure = exposureQuery.data ?? { username: '', totalDrafts: 0, exposures: [] };
+  // Playoffs (2026-12-15): optional view of exposure across only the teams still alive. Same data shape.
+  const { user: scopeUser } = useAuth();
+  const [scope, setScope] = useState<'all' | 'playoffs'>('all');
+  const scopeWallet = (scopeUser?.walletAddress || '').toLowerCase();
+  const playoffExposure = useSWRLike<PlayoffExposure | null>(
+    scopeWallet ? `playoff-exposure:${scopeWallet}` : null,
+    ({ signal }) => fetchJson<PlayoffExposure>('/api/playoffs/exposure', { signal, query: { wallet: scopeWallet } }),
+    { enabled: !!scopeWallet, fallbackData: null, revalidateOnFocus: false },
+  );
+  const playoffsLive = !!playoffExposure.data?.live;
+  const userExposure = (scope === 'playoffs' && playoffExposure.data ? playoffExposure.data : exposureQuery.data) ?? { username: '', totalDrafts: 0, exposures: [] };
   const exposures = userExposure.exposures;
   const totalDrafts = userExposure.totalDrafts;
   // The API sets `building` when it has no snapshot yet and the rebuild is
@@ -335,11 +349,21 @@ export default function ExposurePage() {
           <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1">Exposure</h1>
           <p className="text-white/40 text-sm">
             {totalDrafts > 0
-              ? `${totalDrafts} drafts · Portfolio breakdown across all your teams`
+              ? scope === 'playoffs' ? `${totalDrafts} teams still alive · Exposure across your playoff teams only`
+              : `${totalDrafts} drafts · Portfolio breakdown across all your teams`
               : isBuilding
                 ? 'Building your exposure…'
                 : 'Draft to start tracking your portfolio exposure'}
           </p>
+          {playoffsLive && (
+            <div className="mt-3 inline-flex items-center gap-1 bg-white/[0.04] rounded-lg p-0.5">
+              {(['all', 'playoffs'] as const).map((k) => (
+                <button key={k} type="button" onClick={() => setScope(k)} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${scope === k ? 'bg-banana text-black font-semibold' : 'text-white/50 hover:text-white/70'}`}>
+                  {k === 'all' ? 'All teams' : 'Playoff teams'}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         {/* Back to Teams + Marketplace — mirrors the Teams-page header so the
             two views feel like one section. */}
