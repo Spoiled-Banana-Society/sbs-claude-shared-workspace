@@ -180,13 +180,23 @@ export async function resolveOnchainOwners(tokenIds: string[]): Promise<Map<stri
   const out = new Map<string, string>();
   const need = tokenIds.filter((t) => /^\d+$/.test(t)).filter((t) => { const m = ownerMemo.get(t); if (m && Date.now() - m.at < OWNER_TTL_MS) { out.set(t, m.owner); return false; } return true; });
   if (need.length) {
+    // ONE multicall per 200 tokens (was one ownerOf request per token: an owner with dozens of cards tripped the
+    // RPC's rate limit and the failed cards silently vanished from their winnings). Retried; failures stay unresolved.
     const client = createPublicClient({ chain: BASE, transport: http(BASE_RPC_URL) });
-    await Promise.all(need.map(async (t) => {
-      try {
-        const owner = (await client.readContract({ address: BBB4_CONTRACT_ADDRESS as Address, abi: ERC721_OWNER_OF, functionName: 'ownerOf', args: [BigInt(t)] })) as string;
-        ownerMemo.set(t, { at: Date.now(), owner: owner.toLowerCase() }); out.set(t, owner.toLowerCase());
-      } catch (err) { logger.warn('card_winnings.owner_of_failed', { tokenId: t, err: String(err) }); }
-    }));
+    for (let i = 0; i < need.length; i += 200) {
+      const chunk = need.slice(i, i + 200);
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const res = await client.multicall({ multicallAddress: '0xcA11bde05977b3631167028862bE2a173976CA11', allowFailure: true,
+            contracts: chunk.map((t) => ({ address: BBB4_CONTRACT_ADDRESS as Address, abi: ERC721_OWNER_OF, functionName: 'ownerOf' as const, args: [BigInt(t)] as const })) });
+          res.forEach((r, k) => { if (r.status === 'success') { const owner = String(r.result).toLowerCase(); ownerMemo.set(chunk[k], { at: Date.now(), owner }); out.set(chunk[k], owner); } });
+          break;
+        } catch (err) {
+          if (attempt === 3) logger.warn('card_winnings.owner_of_failed', { tokens: chunk.length, err: String(err) });
+          else await new Promise((r) => setTimeout(r, 400 * attempt));
+        }
+      }
+    }
   }
   return out;
 }
@@ -210,7 +220,7 @@ export async function getCardWinningsForTokens(tokenIds: string[]): Promise<Map<
 }
 
 /** Cards with money on them that `wallet` currently owns on-chain. */
-export async function getCardWinningsForOwner(wallet: string): Promise<CardWinnings[]> {
+export async function getCardWinningsForOwner(wallet: string, strict = false): Promise<CardWinnings[]> {
   const w = wallet.toLowerCase();
   // Candidates = cards awarded to this wallet + cards this wallet later bought (holder overlays), then on-chain verified.
   // (Was: first 500 cards with money, any owner — once ~1,500 cards held league prizes, most owners saw only some of theirs.)
@@ -226,7 +236,9 @@ export async function getCardWinningsForOwner(wallet: string): Promise<CardWinni
   if (!cards.length) return [];
   const owners = await resolveOnchainOwners(cards.map((c) => c.tokenId));
   // Linked cards: on-chain owner is the truth (winnings follow a sold card). Unlinked special seats: the engine owner at award.
-  return cards.filter((c) => (c.chainTokenId ? owners.get(c.tokenId) === w : c.ownerAtLastAward === w));
+  // If the chain can't be read for a card, DISPLAY falls back to the owner at award (never hide someone's money);
+  // moving money (strict) still requires the on-chain owner.
+  return cards.filter((c) => { if (!c.chainTokenId) return c.ownerAtLastAward === w; const o = owners.get(c.tokenId); return o ? o === w : (!strict && c.ownerAtLastAward === w); });
 }
 
 /**
@@ -235,7 +247,7 @@ export async function getCardWinningsForOwner(wallet: string): Promise<CardWinni
  */
 export async function transferCardWinnings(wallet: string, tokenIds?: string[]): Promise<{ transferred: Array<{ tokenId: string; amount: number; leagueName: string }>; total: number; skipped: Array<{ tokenId: string; reason: string }> }> {
   const w = wallet.toLowerCase(); const db = getAdminFirestore();
-  const cards = tokenIds?.length ? Array.from((await getCardWinningsForTokens(tokenIds)).values()) : await getCardWinningsForOwner(w);
+  const cards = tokenIds?.length ? Array.from((await getCardWinningsForTokens(tokenIds)).values()) : await getCardWinningsForOwner(w, true);
   const owners = tokenIds?.length ? await resolveOnchainOwners(cards.map((c) => c.tokenId)) : new Map(cards.map((c) => [c.tokenId, w]));
   const transferred: Array<{ tokenId: string; amount: number; leagueName: string }> = []; const skipped: Array<{ tokenId: string; reason: string }> = [];
   for (const c of cards) {
