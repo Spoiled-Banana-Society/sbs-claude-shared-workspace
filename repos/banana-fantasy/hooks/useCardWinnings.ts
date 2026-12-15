@@ -26,6 +26,8 @@ export function useCardWinnings(opts?: { userId?: string }) {
   );
 
   const byToken = useMemo(() => new Map((query.data?.cards ?? []).map((c) => [c.tokenId, c])), [query.data]);
+  // Prizes on seats that had no chain token when awarded are filed under the seat's own id; find those by draft.
+  const byDraft = useMemo(() => new Map((query.data?.cards ?? []).filter((c) => !c.chainTokenId && c.draftId).map((c) => [c.draftId, c])), [query.data]);
 
   const transfer = useCallback(async (tokenIds?: string[]): Promise<TransferResult> => {
     const token = await privy.getAccessToken();
@@ -38,5 +40,5 @@ export function useCardWinnings(opts?: { userId?: string }) {
     return res;
   }, [ownerId, privy, query]);
 
-  return { cards: query.data?.cards ?? [], total: query.data?.total ?? 0, byToken, isLoading: query.isLoading, refresh: query.mutate, transfer };
+  return { cards: query.data?.cards ?? [], total: query.data?.total ?? 0, byToken, byDraft, isLoading: query.isLoading, refresh: query.mutate, transfer };
 }

@@ -678,11 +678,13 @@ export default function StandingsPage() {
                         walletAddress={user?.walletAddress}
                         marketplaceTeam={nftByLeague.get(league.id) ?? null}
                         isFounder={founderTeamIds.has(nftByLeague.get(league.id)?.tokenId ?? '')}
-                        winningsOnCard={cardWinnings.byToken.get(nftByLeague.get(league.id)?.tokenId ?? league.tokenId ?? '')?.onCard ?? 0}
+                        winningsOnCard={(cardWinnings.byToken.get(nftByLeague.get(league.id)?.tokenId ?? league.tokenId ?? '') ?? cardWinnings.byDraft.get(String(league.id).split('::')[0]))?.onCard ?? 0}
                         playoff={playoffFor(league)}
                         onOpenPod={() => { const p = playoffFor(league); if (p?.kind === 'pod' && p.pod) setPodView({ round: p.round ?? 1, pod: p.pod, cardId: p.cardId }); }}
                         onTransferWinnings={async (l) => {
-                          const tok = nftByLeague.get(l.id)?.tokenId ?? l.tokenId;
+                          const chainTok = nftByLeague.get(l.id)?.tokenId ?? l.tokenId;
+                          // The prize record's own id: the token for normal cards, the seat id for late-linked seats.
+                          const tok = (chainTok && cardWinnings.byToken.has(String(chainTok)) ? String(chainTok) : cardWinnings.byDraft.get(String(l.id).split('::')[0])?.tokenId) ?? chainTok;
                           if (!tok) return;
                           if (!confirm('Move this team\'s winnings into your Winnings balance? You can withdraw from there.')) return;
                           await cardWinnings.transfer([tok]);

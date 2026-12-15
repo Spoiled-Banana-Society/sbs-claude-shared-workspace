@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     if (!/^0x[0-9a-f]{40}$/.test(userId)) return jsonError('userId must be a wallet address', 400);
     const { walletAddress } = await getPrivyUser(req);
     if (!walletAddress || walletAddress.toLowerCase() !== userId) return jsonError('Forbidden — you can only transfer your own winnings', 403);
-    const tokenIds = Array.isArray(body.tokenIds) ? body.tokenIds.map(String).filter((t) => /^\d+$/.test(t)) : undefined;
+    const tokenIds = Array.isArray(body.tokenIds) ? body.tokenIds.map(String).filter((t) => /^[A-Za-z0-9_-]{1,80}$/.test(t)) : undefined;
     const result = await transferCardWinnings(userId, tokenIds);
     return json(result);
   } catch (err) {

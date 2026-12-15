@@ -211,7 +211,7 @@ function toCard(id: string, x: Record<string, unknown>): CardWinnings {
 
 export async function getCardWinningsForTokens(tokenIds: string[]): Promise<Map<string, CardWinnings>> {
   const db = getAdminFirestore(); const out = new Map<string, CardWinnings>();
-  const ids = Array.from(new Set(tokenIds.filter((t) => /^\d+$/.test(t))));
+  const ids = Array.from(new Set(tokenIds.filter((t) => /^[A-Za-z0-9_-]{1,80}$/.test(t)))); // token ids, plus seat ids for unlinked seats
   for (let i = 0; i < ids.length; i += 30) {
     const snap = await db.collection(CARD_WINNINGS).where(FieldPath.documentId(), 'in', ids.slice(i, i + 30)).get();
     for (const d of snap.docs) out.set(d.id, toCard(d.id, d.data()));
