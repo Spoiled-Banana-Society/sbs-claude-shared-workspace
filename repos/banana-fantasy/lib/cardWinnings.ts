@@ -18,6 +18,7 @@ import { createNotification } from '@/lib/queueNotifications';
 import { currentWeekNumber, gameweekString } from '@/lib/season';
 import { logger } from '@/lib/logger';
 import { refreshOpenSeaTokens } from '@/lib/opensea';
+import { marketplaceBuyers, sweptHolders } from '@/lib/marketplace/holders';
 
 export const WEEKLY_PRIZE_WEEKS = 14;
 export const ADMIN_BELL_WALLET = '0x438bbe98eed1dd2df244b007dab0583cc9be72e0';
@@ -211,11 +212,21 @@ export async function getCardWinningsForTokens(tokenIds: string[]): Promise<Map<
 /** Cards with money on them that `wallet` currently owns on-chain. */
 export async function getCardWinningsForOwner(wallet: string): Promise<CardWinnings[]> {
   const w = wallet.toLowerCase();
-  const snap = await getAdminFirestore().collection(CARD_WINNINGS).where('onCard', '>', 0).limit(500).get();
-  if (snap.empty) return [];
-  const owners = await resolveOnchainOwners(snap.docs.map((d) => d.id));
+  // Candidates = cards awarded to this wallet + cards this wallet later bought (holder overlays), then on-chain verified.
+  // (Was: first 500 cards with money, any owner — once ~1,500 cards held league prizes, most owners saw only some of theirs.)
+  const db = getAdminFirestore();
+  const byId = new Map<string, CardWinnings>();
+  const mine = await db.collection(CARD_WINNINGS).where('ownerAtLastAward', '==', w).get();
+  for (const d of mine.docs) byId.set(d.id, toCard(d.id, d.data()));
+  const [swept, bought] = await Promise.all([sweptHolders(db), marketplaceBuyers(db)]);
+  const extra = new Set<string>();
+  for (const m of [swept, bought]) m.forEach((h, t) => { if (h === w && !byId.has(t)) extra.add(t); });
+  if (extra.size) (await getCardWinningsForTokens(Array.from(extra))).forEach((c, id) => byId.set(id, c));
+  const cards = Array.from(byId.values()).filter((c) => c.onCard > 0);
+  if (!cards.length) return [];
+  const owners = await resolveOnchainOwners(cards.map((c) => c.tokenId));
   // Linked cards: on-chain owner is the truth (winnings follow a sold card). Unlinked special seats: the engine owner at award.
-  return snap.docs.map((d) => toCard(d.id, d.data())).filter((c) => (c.chainTokenId ? owners.get(c.tokenId) === w : c.ownerAtLastAward === w));
+  return cards.filter((c) => (c.chainTokenId ? owners.get(c.tokenId) === w : c.ownerAtLastAward === w));
 }
 
 /**
