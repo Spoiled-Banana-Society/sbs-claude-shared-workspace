@@ -17,6 +17,7 @@ import { useCardWinnings } from '@/hooks/useCardWinnings';
 import { useTokenStats } from '@/hooks/useTokenStats';
 import { usePlayoffEntries } from '@/hooks/usePlayoffs';
 import { PlayoffPodModal } from '@/components/standings/PlayoffPodModal';
+import { HofTrackModal } from '@/components/standings/HofTrackModal';
 import type { League, ContestType } from '@/types';
 import type { MarketplaceTeam } from '@/lib/opensea';
 import { currentWeekNumber, gameweekString } from '@/lib/season';
@@ -201,6 +202,7 @@ export default function StandingsPage() {
     return { kind: 'pod' as const, pod: e.pod, round: e.round, hofTrack: e.hofTrack, cardId: e.cardId };
   }, [playoffs, nftByLeague]);
   const [podView, setPodView] = useState<{ round: number; pod: number; cardId?: string } | null>(null);
+  const [hofOpen, setHofOpen] = useState(false);
 
   const [viewMode, setViewMode] = useState<ViewMode>('myteams');
 
@@ -603,6 +605,9 @@ export default function StandingsPage() {
                         {fin > 0 && pchip('finals', `In the Finals · ${fin}`, 'text-banana')}
                         {hofN > 0 && pchip('hof', `HOF track · ${hofN}`, 'text-hof')}
                         {out > 0 && pchip('out', `Eliminated · ${out}`, 'text-white/45')}
+                        {hofN > 0 && (
+                          <button type="button" onClick={() => setHofOpen(true)} className="text-[12px] font-semibold text-hof underline underline-offset-2 hover:brightness-125">HOF standings</button>
+                        )}
                       </div>
                     );
                   })()}
@@ -739,6 +744,7 @@ export default function StandingsPage() {
         />
       )}
 
+      {hofOpen && <HofTrackModal walletAddress={user?.walletAddress} onClose={() => setHofOpen(false)} />}
       {podView && (
         <PlayoffPodModal round={podView.round} pod={podView.pod} highlightCardId={podView.cardId} walletAddress={user?.walletAddress} onClose={() => setPodView(null)} />
       )}

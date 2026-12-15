@@ -9,6 +9,7 @@ import { useDraftRoomUsers } from '@/hooks/useDraftRoomUsers';
 import { getTruncatedAccountName, bananaPlaceholderName } from '@/utils/helpers';
 import type { LeaderboardEntry } from '@/types';
 import { AvatarWithBadge } from '@/components/badges/AvatarWithBadge';
+import { HofTrackModal } from '@/components/standings/HofTrackModal';
 
 /** Owner wallet off a global-leaderboard row, whatever the Go API named it. */
 function rowWallet(entry: unknown): string | null {
@@ -66,6 +67,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
   // Weekly overall top-5 are the prize spots (Boris 2026-09-15): $250/$100/$50/$35/$20, weeks 1–14 (mirrors v2_contests/1).
 
   const [page, setPage] = useState(0);
+  const [hofOpen, setHofOpen] = useState(false);
   const [leftOpen, setLeftOpen] = useState<string | null>(null); // row whose "N/15 left" list is expanded
   const [leagueInput, setLeagueInput] = useState('');
   const [leagueLookup, setLeagueLookup] = useState<string | null>(null);
@@ -162,6 +164,15 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
 
   return (
     <div>
+      {hofOpen && <HofTrackModal onClose={() => setHofOpen(false)} />}
+      {/* Playoffs (Weeks 15–17): the Hall of Fame bonus track has its own standings. */}
+      {Number(gameweek.match(/(\d+)$/)?.[1] ?? 0) >= 15 && (
+        <div className="mb-3">
+          <button type="button" onClick={() => setHofOpen(true)} className="text-xs font-semibold px-3 py-1.5 rounded-full bg-hof/15 text-hof hover:bg-hof/25 ring-1 ring-hof/30 transition-all">
+            Hall of Fame Bonus Track standings ›
+          </button>
+        </div>
+      )}
       {/* Filter pills + sort toggle */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div className="flex gap-2">
