@@ -489,8 +489,10 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
                     <p className="text-[11px] text-gray-300 break-words">{((entry as { playersLeft?: string[] }).playersLeft ?? []).join(' · ')}</p>
                   )}
                   {entry.teamName && (
-                    <p className="text-white/55 text-xs break-words flex flex-wrap items-center gap-x-1.5">
-                      <span>{entry.teamName}</span>
+                    <>
+                    {/* Always two lines, same on phone and desktop (Boris 2026-12-15): "Team # · League #", then type + pod/finals tags under it. */}
+                    <p className="text-white/55 text-xs break-words">{entry.teamName}</p>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                       {(() => { const t = levelTag(String((entry as { level?: string }).level ?? '')); return t ? <span className={`text-[10px] font-semibold px-1.5 py-px rounded-full ${t.cls}`}>{t.label}</span> : null; })()}
                       {(() => {
                         const pe = entry as { playoffStage?: string; playoffPod?: number; playoffRound?: number; cardId?: string };
@@ -502,7 +504,8 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
                           </button>
                         );
                       })()}
-                    </p>
+                    </div>
+                    </>
                   )}
                   </div>
                 </div>
