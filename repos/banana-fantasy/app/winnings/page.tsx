@@ -329,7 +329,7 @@ export default function PrizesPage() {
                       <li key={c.tokenId} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                         <div className="min-w-0">
                           <p className="font-semibold text-white truncate">{c.leagueName || `Team #${c.tokenId}`}</p>
-                          <p className="text-[11px] text-text-muted truncate">{c.awards.map((a) => `Week ${a.week} · ${a.place === 1 ? '1st' : a.place === 2 ? '2nd' : a.place === 3 ? '3rd' : `${a.place}th`} overall`).join(' · ')}</p>
+                          <p className="text-[11px] text-text-muted truncate">{c.awards.map((a) => (a as { label?: string }).label || `Week ${a.week} · ${a.place === 1 ? '1st' : a.place === 2 ? '2nd' : a.place === 3 ? '3rd' : `${a.place}th`} overall`).join(' · ')}</p>
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
                           <span className="font-bold text-banana tabular-nums">{formatBalance(c.onCard)}</span>

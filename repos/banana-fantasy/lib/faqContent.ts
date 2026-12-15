@@ -210,7 +210,7 @@ export function buildFAQSections(clock: SlowClockCopy = LEGACY_SLOW_CLOCK_COPY):
       },
       {
         question: 'Do I need 1st place, or is 2nd enough?',
-        answer: 'In every league the top 2 advance to the Week 15 playoffs, so 2nd place keeps you alive. The extra perks only go to 1st:\n\n• Pro — 1st also wins the $20 league-winner prize.\n• Hall of Fame — 1st also enters the separate HOF bonus playoff.\n• Jackpot — 1st skips straight to the Week 17 finals.\n• JackHOF — 1st gets both: the finals bye and the HOF bonus playoff.',
+        answer: 'In every league the top 2 advance to the Week 15 playoffs, so 2nd place keeps you alive. 1st place in ANY league also wins the $20 league-winner prize, and the extra perks only go to 1st:\n\n• Hall of Fame — 1st also enters the separate HOF bonus playoff.\n• Jackpot — 1st skips straight to the Week 17 finals.\n• JackHOF — 1st gets both: the finals bye and the HOF bonus playoff.',
       },
       {
         question: 'How do the playoffs work?',

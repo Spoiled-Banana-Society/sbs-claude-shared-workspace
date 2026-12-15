@@ -25,7 +25,8 @@ const CARD_WINNINGS = 'card_winnings';
 const WEEKLY_AWARDS = 'weekly_awards';
 const FALLBACK_WEEKLY_PRIZES = [250, 100, 50, 35, 20];
 
-export interface CardAward { gameweek: string; week: number; place: number; amount: number; awardedAt: string; ownerAtAward: string; scoreWeek: number }
+/** `label` is set for non-weekly prizes (2026-12-15: "League winner", later playoff/finals prizes) and is what the UI shows. */
+export interface CardAward { gameweek: string; week: number; place: number; amount: number; awardedAt: string; ownerAtAward: string; scoreWeek: number; kind?: string; label?: string }
 export interface CardTransfer { id: string; amount: number; at: string; to: string }
 export interface CardWinnings {
   /** Doc id = the on-chain token id when the card has one, else the engine card id (special/promo seats not yet linked). */
@@ -232,7 +233,7 @@ export async function transferCardWinnings(wallet: string, tokenIds?: string[]):
     if (!(c.onCard > 0)) { skipped.push({ tokenId: c.tokenId, reason: 'nothing on this card' }); continue; }
     const seq = (c.transfers?.length ?? 0) + 1;
     const prizeId = `syn_cw_${c.tokenId}_${seq}`;
-    const weeks = c.awards.filter((a) => !c.transfers.some((t) => t.at >= a.awardedAt)).map((a) => `Wk ${a.week} ${ordinal(a.place)}`).join(', ') || 'Weekly prize';
+    const weeks = c.awards.filter((a) => !c.transfers.some((t) => t.at >= a.awardedAt)).map((a) => a.label || `Wk ${a.week} ${ordinal(a.place)}`).join(', ') || 'Weekly prize';
     const contestName = `${weeks} · ${c.leagueName || `#${c.tokenId}`}`;
     const created = await createPrizeRecordWithId(prizeId, { userId: w, amount: c.onCard, contestName, draftId: c.draftId || undefined, note: `card_winnings transfer #${seq} from token ${c.tokenId}` });
     if (created === null) { skipped.push({ tokenId: c.tokenId, reason: 'ledger unavailable' }); continue; }
