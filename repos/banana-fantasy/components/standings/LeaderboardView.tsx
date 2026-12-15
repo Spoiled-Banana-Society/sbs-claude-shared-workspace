@@ -10,6 +10,7 @@ import { getTruncatedAccountName, bananaPlaceholderName } from '@/utils/helpers'
 import type { LeaderboardEntry } from '@/types';
 import { AvatarWithBadge } from '@/components/badges/AvatarWithBadge';
 import { HofTrackModal } from '@/components/standings/HofTrackModal';
+import { currentWeekNumber } from '@/lib/season';
 import { PlayoffPodModal } from '@/components/standings/PlayoffPodModal';
 
 /** Owner wallet off a global-leaderboard row, whatever the Go API named it. */
@@ -75,15 +76,28 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
   const [leagueLookup, setLeagueLookup] = useState<string | null>(null);
   const [leagueLookupName, setLeagueLookupName] = useState<string | null>(null);
 
-  const cacheKey = `leaderboard:${gameweek}:${level}:${sortField}`;
-  const { data: entries, isValidating } = useSWRLike<LeaderboardEntry[]>(
+  // Playoffs (Weeks 15–17, Boris 2026-12-15): Weekly = this round's score (what decides the playoffs).
+  // "Season" becomes "Regular Season", frozen at the final Week 14 standings — season totals keep growing during the
+  // playoffs but no longer decide anything, so showing them live would mislead.
+  const playoffsOn = currentWeekNumber() >= 15;
+  const REG_SEASON_FINAL_GW = '2026REG-14';
+  const queryGw = playoffsOn && sortField === 'SeasonScore' ? REG_SEASON_FINAL_GW : gameweek;
+  const [aliveOnly, setAliveOnly] = useState(false);
+  const showAliveOnly = playoffsOn && sortField === 'WeekScore' && aliveOnly;
+  const cacheKey = `leaderboard:${queryGw}:${level}:${sortField}:${showAliveOnly ? 'alive' : 'all'}`;
+  const { data: rawEntries, isValidating } = useSWRLike<LeaderboardEntry[]>(
     cacheKey,
     ({ signal }) =>
       fetchJson<LeaderboardEntry[]>('/api/leaderboard', {
         signal,
-        query: { gameweek, level, orderBy: sortField, limit: '200' },
+        // "Playoff teams only" filters the rows we already load; ask for a deeper page so enough alive teams remain.
+        query: { gameweek: queryGw, level, orderBy: sortField, limit: showAliveOnly ? '500' : '200' },
       }),
     { fallbackData: [], persist: true },
+  );
+  const entries = useMemo(
+    () => (showAliveOnly ? (rawEntries ?? []).filter((e) => !!(e as { playoffStage?: string }).playoffStage) : rawEntries),
+    [rawEntries, showAliveOnly],
   );
 
   // Only once real weekly scores exist (Boris 2026-09-15: before the week's first game everyone is 0 and the
@@ -205,7 +219,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
               sortField === 'SeasonScore' ? 'bg-banana text-black font-semibold' : 'text-white/50 hover:text-white/70'
             }`}
           >
-            Season
+            {playoffsOn ? 'Regular Season' : 'Season'}
           </button>
           {/* Playoffs: HOF standings sit beside Weekly / Season as a quiet third tab (Boris 2026-12-15). */}
           {Number(gameweek.match(/(\d+)$/)?.[1] ?? 0) >= 15 && (
@@ -219,9 +233,18 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
         </div>
       </div>
 
+      {playoffsOn && sortField === 'WeekScore' && (
+        <label className="flex items-center gap-2 mb-4 text-xs text-white/60 cursor-pointer select-none w-fit">
+          <input type="checkbox" checked={aliveOnly} onChange={(e) => { setAliveOnly(e.target.checked); setPage(0); }} className="accent-[#fbbf24] w-3.5 h-3.5" />
+          Playoff teams only
+        </label>
+      )}
+      {playoffsOn && sortField === 'SeasonScore' && (
+        <p className="mb-4 text-xs text-white/45">Final regular-season standings (Weeks 1–14). The playoffs are decided by each week&apos;s score — see Weekly.</p>
+      )}
       {/* Week picker — only once more than one week exists (season 2026-09-14:
           Week 1 stays viewable after the Tuesday 3am PT rollover). */}
-      {weekOptions && weekOptions.length > 1 && onGameweekChange && (
+      {weekOptions && weekOptions.length > 1 && onGameweekChange && !(playoffsOn && sortField === 'SeasonScore') && (
         <div className="flex flex-wrap items-center gap-2 mb-5">
           <span className="text-[11px] uppercase tracking-wide text-white/30 font-semibold">Week</span>
           {weekOptions.map((gw) => {
