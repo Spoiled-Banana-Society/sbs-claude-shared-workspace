@@ -20,6 +20,7 @@ import { usePlayoffEntries } from '@/hooks/usePlayoffs';
 import { PlayoffPodModal } from '@/components/standings/PlayoffPodModal';
 import { HofTrackModal } from '@/components/standings/HofTrackModal';
 import { MyPodsModal } from '@/components/standings/MyPodsModal';
+import { KfflModal } from '@/components/standings/KfflModal';
 import type { League, ContestType } from '@/types';
 import type { MarketplaceTeam } from '@/lib/opensea';
 import { currentWeekNumber, gameweekString } from '@/lib/season';
@@ -206,6 +207,7 @@ export default function StandingsPage() {
   const [podView, setPodView] = useState<{ round: number; pod: number; cardId?: string } | null>(null);
   const [hofOpen, setHofOpen] = useState(false);
   const [myPodsOpen, setMyPodsOpen] = useState(false);
+  const [kfflOpen, setKfflOpen] = useState(false);
 
   const [viewMode, setViewMode] = useState<ViewMode>('myteams');
 
@@ -620,6 +622,9 @@ export default function StandingsPage() {
                         {kinds.some((k) => k?.kind === 'pod') && (
                           <button type="button" onClick={() => setMyPodsOpen(true)} className="px-3 py-1.5 rounded-[10px] text-[12px] font-bold bg-banana text-black hover:bg-banana-dark transition-colors">My Pods ›</button>
                         )}
+                        {playoffs.kffl && (
+                          <button type="button" onClick={() => setKfflOpen(true)} className="px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border bg-white/[0.03] border-white/[0.12] text-white/80 hover:bg-white/[0.06] transition-all">KFFL Playoffs ›</button>
+                        )}
                         {hofN > 0 && (
                           <button type="button" onClick={() => setHofOpen(true)} className="text-[12px] font-semibold text-hof underline underline-offset-2 hover:brightness-125">HOF standings</button>
                         )}
@@ -763,6 +768,7 @@ export default function StandingsPage() {
       )}
 
       {hofOpen && <HofTrackModal walletAddress={user?.walletAddress} onClose={() => setHofOpen(false)} />}
+      {kfflOpen && <KfflModal walletAddress={user?.walletAddress} onClose={() => setKfflOpen(false)} />}
       {myPodsOpen && <MyPodsModal walletAddress={user?.walletAddress} onClose={() => setMyPodsOpen(false)} onOpenPod={(v) => setPodView(v)} />}
       {podView && (
         <PlayoffPodModal round={podView.round} pod={podView.pod} highlightCardId={podView.cardId} walletAddress={user?.walletAddress} onClose={() => setPodView(null)} />

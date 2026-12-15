@@ -6,6 +6,7 @@
 import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
 import { getSearchParam, json } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
+import { isWalletAdmin } from '@/lib/adminAllowlist';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,5 +42,7 @@ export async function GET(req: Request) {
       stage, alive: x.alive !== false, finalsDirect: !!x.finalsDirect, hofTrack: !!x.hofTrack, via: String(x.via ?? ''), pod, round,
     };
   });
-  return json({ live: meta.exists, entries }, { status: 200, headers });
+  // KFFL private board: only tells the page whether to show the button; the board itself is auth-gated.
+  const kfflMembers = ((meta.data() as { kffl?: { members?: string[] } } | undefined)?.kffl?.members ?? []).map((m) => m.toLowerCase());
+  return json({ live: meta.exists, entries, kffl: kfflMembers.includes(wallet) || isWalletAdmin(wallet) }, { status: 200, headers });
 }

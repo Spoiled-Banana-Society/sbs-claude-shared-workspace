@@ -6,10 +6,12 @@ import { fetchJson } from '@/lib/appApiClient';
 import type { PlayoffEntry } from '@/app/api/playoffs/mine/route';
 import type { PlayoffPodRow } from '@/app/api/playoffs/pod/route';
 
-interface MineResponse { live: boolean; entries: PlayoffEntry[] }
+interface MineResponse { live: boolean; entries: PlayoffEntry[]; kffl?: boolean }
 export interface PlayoffLookup {
   /** True only once the server confirmed playoffs exist AND this wallet's list loaded — never guess "eliminated" before that. */
   ready: boolean;
+  /** Viewer owns a KFFL team (or is an admin) → show the private KFFL Playoffs board button. */
+  kffl: boolean;
   entries: PlayoffEntry[];
   /** Find a team's playoff entry by its token / card id, falling back to its regular-season league. */
   find: (tokenOrCardId: string | undefined | null, leagueId: string | undefined | null) => PlayoffEntry | null;
@@ -35,6 +37,7 @@ export function usePlayoffEntries(wallet: string | undefined | null): PlayoffLoo
     }
     return {
       ready: !!data?.live,
+      kffl: !!data?.kffl,
       entries,
       find: (id, leagueId) => {
         if (id && byId.has(String(id))) return byId.get(String(id)) ?? null;
