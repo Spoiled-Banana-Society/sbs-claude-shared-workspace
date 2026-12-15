@@ -13,6 +13,7 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
   const { data, loading } = usePlayoffPod(round, pod);
   const users = useDraftRoomUsers((data?.rows ?? []).map((r) => r.owner));
   const me = (walletAddress || '').toLowerCase();
+  const [open, setOpen] = React.useState<string | null>(null);
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-label={`Playoff Pod ${pod}`}>
       <div className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-white/10 bg-[#0f0f15] p-5" onClick={(e) => e.stopPropagation()}>
@@ -23,7 +24,7 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 shrink-0 rounded-full bg-white/[0.06] text-white/60 hover:text-white hover:bg-white/10">✕</button>
         </div>
-        <p className="text-white/35 text-[11px] mb-3">{data && !data.started ? 'Everyone starts this round at 0. Scores update as games are played.' : 'This week’s points only. Green = advancing right now.'}</p>
+        <p className="text-white/35 text-[11px] mb-3">{data && !data.started ? 'Everyone starts this round at 0. Scores update as games are played.' : 'This week’s points only. Green = advancing right now.'} Tap a team to see its lineup.</p>
         {loading ? (
           <div className="space-y-2">{Array.from({ length: 10 }).map((_, i) => <div key={i} className="h-12 rounded-lg bg-white/[0.03] animate-pulse" />)}</div>
         ) : !data ? (
@@ -35,7 +36,8 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
               const mine = !!me && r.owner.toLowerCase() === me;
               const hl = highlightCardId && (r.cardId === highlightCardId || r.token === highlightCardId);
               return (
-                <div key={r.cardId} className={`flex items-center gap-3 py-2.5 px-1 rounded-lg ${hl ? 'bg-banana/[0.07]' : ''}`}>
+                <div key={r.cardId}>
+                <button type="button" onClick={() => setOpen((cur) => (cur === r.cardId ? null : r.cardId))} aria-expanded={open === r.cardId} className={`w-full text-left flex items-center gap-3 py-2.5 px-1 rounded-lg hover:bg-white/[0.04] transition-colors ${hl ? 'bg-banana/[0.07]' : ''}`}>
                   <span className={`w-6 text-center text-sm font-bold tabular-nums ${r.advancing ? 'text-green-400' : 'text-white/35'}`}>{data.started ? r.rank : '–'}</span>
                   <AvatarWithBadge imageUrl={u?.imageUrl ?? null} alt={u?.displayName || 'player'} size={28} equippedBadge={u?.equippedBadge ?? null} ripeness={u?.ripeness ?? null} showBadge={false} useNextImage={false} />
                   <div className="min-w-0 flex-1">
@@ -43,6 +45,29 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
                     <p className="text-white/40 text-[11px] break-words">Team #{r.token ?? r.cardId} · {r.leagueName}{r.via === 'wildcard' ? ' · Wildcard' : ''} · {r.regularSeasonPoints.toFixed(1)} season</p>
                   </div>
                   <span className={`text-sm font-semibold tabular-nums ${r.advancing ? 'text-green-400' : 'text-white'}`}>{r.score.toFixed(2)}</span>
+                  <span className={`text-white/30 text-xs shrink-0 transition-transform ${open === r.cardId ? 'rotate-90' : ''}`} aria-hidden="true">›</span>
+                </button>
+                {open === r.cardId && (
+                  <div className="mx-1 mb-2 rounded-lg bg-white/[0.03] border border-white/[0.05] px-3 py-2">
+                    {(r.lineup ?? []).length === 0 ? <p className="text-white/40 text-xs">Lineup not available.</p> : ['QB', 'RB', 'WR', 'TE', 'DST'].map((pos) => {
+                      const ps = (r.lineup ?? []).filter((p) => p.pos === pos);
+                      if (!ps.length) return null;
+                      return (
+                        <div key={pos} className="flex gap-3 py-1">
+                          <span className="w-8 shrink-0 text-[10px] font-bold uppercase tracking-wider text-white/35 pt-0.5">{pos}</span>
+                          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+                            {ps.map((p, k) => (
+                              <div key={`${p.player}-${k}`} className="flex items-center justify-between gap-2 text-xs">
+                                <span className="text-white/75">{p.player}</span>
+                                <span className={`tabular-nums ${p.score > 0 ? 'text-white/80' : 'text-white/30'}`}>{p.score.toFixed(2)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 </div>
               );
             })}
