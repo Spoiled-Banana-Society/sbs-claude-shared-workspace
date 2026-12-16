@@ -186,6 +186,9 @@ export default function PrizesPage() {
 
   const getStatusBadge = (item: PrizeHistoryItem) => {
     if (item.type === 'withdrawal') {
+      // The admin "mark paid" path stores status 'paid' (not in the client type) — without this case a paid
+      // withdrawal fell through to the default and showed "Pending" forever (found 2026-12-16).
+      if ((item.status as string) === 'paid') return <Badge type="default" className="bg-success/20 text-success border-success/30">Paid</Badge>;
       switch (item.status) {
         case 'completed':
           return <Badge type="default" className="bg-success/20 text-success border-success/30">Completed</Badge>;
@@ -496,12 +499,14 @@ export default function PrizesPage() {
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-text-primary truncate">
                       {item.type === 'withdrawal'
-                        ? `Withdrawal to ${item.method === 'bank' ? 'bank' : 'wallet'}`
+                        ? ((item.status as string) === 'paid' ? 'Withdrawal' : `Withdrawal to ${item.method === 'bank' ? 'bank' : 'wallet'}`)
                         : item.contestName}
                     </p>
                     <p className="text-[11px] text-text-muted mt-0.5">
                       {item.type === 'withdrawal'
-                        ? `Requested ${item.createdAt?.slice(0, 10) ?? ''}`
+                        ? ((item.status as string) === 'paid' && item.updatedAt
+                            ? `Paid ${item.updatedAt.slice(0, 10)} · requested ${item.createdAt?.slice(0, 10) ?? ''}`
+                            : `Requested ${item.createdAt?.slice(0, 10) ?? ''}`)
                         : item.paidDate
                           ? `Paid ${item.paidDate}`
                           : item.createdAt
