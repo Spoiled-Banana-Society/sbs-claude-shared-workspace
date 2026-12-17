@@ -45,7 +45,6 @@ export default function PrizesPage() {
   const eligibility = eligibilityQuery.data;
   const hasPrizeError = Boolean(prizesQuery.error);
   const availableBalance = prizesQuery.availableBalance;
-  const inFlightBalance = prizesQuery.inFlightBalance;
   const withdrawAll = prizesQuery.withdrawAll;
   const [withdrawModal, setWithdrawModal] = useState<{ isOpen: boolean; prize?: PrizeHistoryItem }>({ isOpen: false });
   const [cashOutModal, setCashOutModal] = useState<{ isOpen: boolean; prize?: PrizeHistoryItem; statusMode?: boolean }>({ isOpen: false });
@@ -440,18 +439,46 @@ export default function PrizesPage() {
                   not competing with the headline number. Coinbase /
                   Robinhood pattern: pending is information, never
                   visual weight. With ETA so users know when it lands. */}
-              {showWinnings && inFlightBalance > 0 && (() => {
-                // No date promise (Boris 2026-12-16): payouts are processed by hand in batches once or twice a week, so an
-                // "arrives by <date>" line (and its "taking longer than usual" fallback) was simply wrong.
-                return (
-                  <div className="mb-8 flex items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
-                    <span className="w-2 h-2 rounded-full bg-warning animate-pulse" />
-                    <p className="text-sm text-text-secondary">
-                      <span className="font-medium text-text-primary">{formatBalance(inFlightBalance)}</span>{' '}
-                      withdrawal pending · Payouts are processed in batches, typically within 5 business days
-                    </p>
+              {/* Withdrawal tracker (Boris 2026-12-17): Requested → Processing → Paid. Only two real states exist
+                  (requested, paid), so it has exactly two looks — in progress, or all done — and can never appear
+                  stuck halfway. One tracker for everything currently requested; the completed one stays 3 days. */}
+              {showWinnings && (() => {
+                const day = (iso?: string) => { if (!iso) return ''; const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
+                const wds = prizes.filter((p) => p.type === 'withdrawal');
+                const open = wds.filter((p) => { const st = p.status as string; return st === 'pending' || st === 'approved' || st === 'processing'; });
+                const recentPaid = wds.filter((p) => (p.status as string) === 'paid' && !!p.updatedAt && Date.now() - new Date(p.updatedAt).getTime() < 3 * 24 * 3600 * 1000);
+                const steps = (amount: number, requested: string, paid: string | null) => (
+                  <div className="mb-8 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-4 py-4">
+                    <p className="text-sm font-medium text-text-primary mb-3">{formatBalance(amount)} withdrawal</p>
+                    {[
+                      { label: 'Requested', state: 'done', note: requested },
+                      { label: 'Processing', state: paid ? 'done' : 'now', note: paid ? '' : 'Payouts are processed in batches, typically within 5 business days' },
+                      { label: 'Paid', state: paid ? 'done' : 'todo', note: paid ?? '' },
+                    ].map((st, i, arr) => (
+                      <div key={st.label} className="flex gap-3">
+                        <div className="flex flex-col items-center">
+                          <span className={`mt-1 w-2.5 h-2.5 rounded-full ${st.state === 'done' ? 'bg-success' : st.state === 'now' ? 'bg-banana animate-pulse' : 'border border-white/25'}`} />
+                          {i < arr.length - 1 && <span className={`w-px flex-1 min-h-[14px] my-1 ${st.state === 'done' ? 'bg-success/40' : 'bg-white/10'}`} />}
+                        </div>
+                        <div className={i < arr.length - 1 ? 'pb-2' : ''}>
+                          <p className={`text-sm ${st.state === 'todo' ? 'text-text-muted' : 'text-text-primary'} ${st.state === 'now' ? 'font-semibold' : ''}`}>{st.label}{st.state === 'done' && st.note ? <span className="text-text-muted font-normal"> · {st.note}</span> : null}</p>
+                          {st.state === 'now' && st.note && <p className="text-[11px] text-text-muted mt-0.5">{st.note}</p>}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 );
+                if (open.length) {
+                  const first = open.map((p) => p.createdAt).filter(Boolean).sort()[0];
+                  return steps(open.reduce((a, p) => a + p.amount, 0), day(first), null);
+                }
+                if (recentPaid.length) {
+                  const lastPaid = recentPaid.map((p) => p.updatedAt as string).sort().pop() as string;
+                  const sameDay = recentPaid.filter((p) => day(p.updatedAt) === day(lastPaid));
+                  const first = sameDay.map((p) => p.createdAt).filter(Boolean).sort()[0];
+                  return steps(sameDay.reduce((a, p) => a + p.amount, 0), day(first), day(lastPaid));
+                }
+                return null;
               })()}
             </>
           );
