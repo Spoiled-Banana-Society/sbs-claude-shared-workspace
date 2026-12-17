@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useSWRLike } from '@/hooks/useSWRLike';
 import { useAuth } from '@/hooks/useAuth';
@@ -11,16 +11,21 @@ interface CardsResponse { cards: CardWinnings[]; total: number }
 export interface TransferResult { transferred: Array<{ tokenId: string; amount: number; leagueName: string }>; total: number; skipped: Array<{ tokenId: string; reason: string }> }
 
 /** Weekly prize money sitting on the cards this wallet owns, plus the card → site-balance transfer. No polling. */
-export function useCardWinnings(opts?: { userId?: string }) {
+export function useCardWinnings(opts?: { userId?: string; heldTokens?: string[] }) {
   const { user } = useAuth();
   const privy = usePrivy();
   const ownerId = (opts?.userId ?? user?.walletAddress ?? '').toLowerCase();
+  // Tokens the page knows this wallet holds on-chain (My Teams' live list): lets a just-bought card show its prize
+  // money immediately. Sorted + capped so the cache key is stable.
+  const held = useMemo(() => Array.from(new Set((opts?.heldTokens ?? []).filter((t) => /^\d{1,11}$/.test(t)))).sort().slice(0, 500).join(','), [opts?.heldTokens]);
+  const heldRef = useRef(held); heldRef.current = held;
+  const heldKey = held || '0';
 
   const query = useSWRLike<CardsResponse>(
-    ownerId ? `cardwinnings:${ownerId}` : null,
+    ownerId ? `cardwinnings:${ownerId}:${heldKey}` : null,
     async ({ signal }) => {
       const token = await privy.getAccessToken();
-      return fetchJson<CardsResponse>('/api/prizes/cards', { signal, query: { userId: ownerId }, headers: token ? { Authorization: `Bearer ${token}` } : undefined });
+      return fetchJson<CardsResponse>('/api/prizes/cards', { signal, query: { userId: ownerId, ...(heldRef.current ? { tokens: heldRef.current } : {}) }, headers: token ? { Authorization: `Bearer ${token}` } : undefined });
     },
     { enabled: !!ownerId, fallbackData: { cards: [], total: 0 }, revalidateOnFocus: true },
   );

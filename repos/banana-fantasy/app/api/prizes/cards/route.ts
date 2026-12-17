@@ -20,7 +20,9 @@ export async function GET(req: Request) {
     const { walletAddress } = await getPrivyUser(req);
     const caller = walletAddress?.toLowerCase() ?? '';
     if (caller !== userId && !isWalletAdmin(caller)) return jsonError('Forbidden', 403);
-    const cards = await getCardWinningsForOwner(userId);
+    // Optional: token ids the page already knows this wallet holds on-chain (capped; each is verified on-chain).
+    const held = (getSearchParam(req, 'tokens') || '').split(',').map((t) => t.trim()).filter((t) => /^\d{1,11}$/.test(t)).slice(0, 500);
+    const cards = await getCardWinningsForOwner(userId, false, held);
     const total = Math.round(cards.reduce((s, c) => s + c.onCard, 0) * 100) / 100;
     return json({ cards, total }, { status: 200, headers: { 'cache-control': 'private, no-store' } });
   } catch (err) {

@@ -94,7 +94,8 @@ export default function StandingsPage() {
   }), [leaguesQueryRaw]);
   const { data: currentGameweek } = useGameweek();
   // Weekly prize money on this wallet's cards (one small fetch; no polling).
-  const cardWinnings = useCardWinnings({ userId: user?.walletAddress });
+  const heldTokenIds = useMemo(() => (myNfts ?? []).map((n) => String(n.tokenId ?? '')).filter(Boolean), [myNfts]);
+  const cardWinnings = useCardWinnings({ userId: user?.walletAddress, heldTokens: heldTokenIds });
 
   // Live updates: revalidate teams + NFTs when the tab regains focus, so a team
   // drafted elsewhere shows up here without a manual refresh. Ref pattern keeps
