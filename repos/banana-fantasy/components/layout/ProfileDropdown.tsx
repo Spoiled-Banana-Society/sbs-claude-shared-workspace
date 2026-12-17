@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
+import { usePrivy } from '@privy-io/react-auth';
 import { isWalletAdmin } from '@/lib/adminAllowlist';
 import { canSwitchWallet } from '@/lib/switchWalletAllowlist';
 import { InstallAppButton } from '@/components/home/AddToHomeScreenCard';
@@ -67,6 +68,27 @@ export function ProfileDropdown({ onEditProfile }: ProfileDropdownProps) {
     return () => { cancelled = true; };
   }, [isOpen, refWallet]);
   const unifiedBalance = walletUsdc;
+  // Winnings ready to withdraw (prizes moved off cards, not yet requested). Shown as its own line so a player who
+  // just transferred $20 doesn't read "Balance $0.00" as "my money vanished" (Isaic, ticket-3376, 2026-12-17).
+  // Fetched on open only, like the wallet balance.
+  const privy = usePrivy();
+  const privyRef = useRef(privy); privyRef.current = privy;
+  const [winningsReady, setWinningsReady] = useState(0);
+  useEffect(() => {
+    if (!isOpen || !refWallet) { return; }
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await privyRef.current.getAccessToken();
+        const r = await fetch(`/api/prizes/history?userId=${refWallet}`, { headers: token ? { Authorization: `Bearer ${token}` } : undefined });
+        if (!r.ok) return;
+        const items = (await r.json()) as Array<{ type?: string; status?: string; amount?: number }>;
+        if (cancelled || !Array.isArray(items)) return;
+        setWinningsReady(items.filter((i) => i.type === 'win' && i.status === 'pending').reduce((sum, i) => sum + Number(i.amount || 0), 0));
+      } catch { /* leave hidden */ }
+    })();
+    return () => { cancelled = true; };
+  }, [isOpen, refWallet]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -207,6 +229,23 @@ export function ProfileDropdown({ onEditProfile }: ProfileDropdownProps) {
               </span>
             </div>
           </Link>
+          {winningsReady > 0 && (
+            <Link
+              href="/winnings"
+              onClick={() => setIsOpen(false)}
+              className="block px-3 py-2.5 border-b border-bg-tertiary hover:bg-bg-tertiary/60 transition-colors"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="text-banana">
+                    <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" /><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" /><path d="M4 22h16" /><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" /><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" /><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+                  </svg>
+                  <span className="text-text-muted text-xs uppercase tracking-wider">Winnings</span>
+                </div>
+                <span className="font-bold text-sm tabular-nums text-banana">${winningsReady.toFixed(2)} ›</span>
+              </div>
+            </Link>
+          )}
 
           {/* Pass counts (Activity now lives in the menu below as its own line).
               Hidden entirely at zero passes, and each kind only shows when
