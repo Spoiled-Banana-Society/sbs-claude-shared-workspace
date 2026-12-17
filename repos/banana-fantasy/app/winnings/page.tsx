@@ -529,8 +529,13 @@ export default function PrizesPage() {
             >
               <div className="p-4 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="text-xl shrink-0">
-                    {item.type === 'withdrawal' ? '💸' : '🏆'}
+                  {/* Plain line icons, no emoji (Boris 2026-12-17). */}
+                  <span className={`shrink-0 w-9 h-9 rounded-full flex items-center justify-center ${item.type === 'withdrawal' ? 'bg-white/[0.05] text-text-muted' : 'bg-banana/10 text-banana'}`} aria-hidden="true">
+                    {item.type === 'withdrawal' ? (
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M7 17 17 7" /><path d="M8 7h9v9" /></svg>
+                    ) : (
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" /><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" /><path d="M4 22h16" /><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" /><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" /><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" /></svg>
+                    )}
                   </span>
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-text-primary truncate">
