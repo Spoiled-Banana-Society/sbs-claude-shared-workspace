@@ -1,4 +1,5 @@
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
+import { prizeLabel } from '@/lib/cardWinnings';
 import { resolveCard } from '@/lib/nftCardServer';
 import { buildTieredDraftPassUrl } from '@/lib/nftCard';
 import { passTypeLabel } from '@/lib/nftPassClassify';
@@ -140,8 +141,14 @@ export async function GET(_req: Request, { params }: { params: { tokenId: string
       if (week != null) live.push({ trait_type: 'WEEK-SCORE', value: week.toFixed(2) });
       if (rank != null && rank > 0) live.push({ trait_type: 'RANK', value: String(rank) });
       if (leagueRank != null && leagueRank > 0) live.push({ trait_type: 'LEAGUE-RANK', value: String(leagueRank) });
-      const won = num((win.data() ?? {}).totalAwarded) ?? 0;
-      live.push({ trait_type: 'PRIZES', value: `$${won.toFixed(2)} USDC` });
+      // PRIZES = what is on the card NOW, "Claimed" once it was all moved off, absent if the card never won.
+      let winData = win.data() as Record<string, unknown> | undefined;
+      // Seats that had no chain token when awarded are filed under the seat's own id.
+      if (!winData && typeof t.CardId === 'string' && t.CardId && t.CardId !== tokenId) winData = (await db.collection('card_winnings').doc(t.CardId).get()).data() as Record<string, unknown> | undefined;
+      const label = prizeLabel(winData);
+      if (label) live.push({ trait_type: 'PRIZES', value: label });
+      // A card with prize history changes when it is claimed — keep its cached copy short so OpenSea's refresh reads the new value.
+      if (winData) headers['cache-control'] = 'public, max-age=60, s-maxage=120';
     } catch { /* traits stay as built */ }
   }
   const attributes = [

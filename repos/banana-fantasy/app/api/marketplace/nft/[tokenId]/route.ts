@@ -1,4 +1,5 @@
 import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
+import { getCardWinningsForTokens, prizeLabel } from '@/lib/cardWinnings';
 import { bananaDefaultName, bananaPlaceholderName } from '@/utils/helpers';
 import { json, jsonError } from '@/lib/api/routeUtils';
 import { ApiError } from '@/lib/api/errors';
@@ -91,7 +92,11 @@ export async function GET(
     const traits: NftTrait[] = team ? teamDataToTraits(team) : [];
     const pricePaid = trades ? (trades.paidByToken.get(String(tokenId)) ?? null) : null;
 
+    let prize: string | null = null;
+    try { prize = prizeLabel((await getCardWinningsForTokens([String(tokenId)])).get(String(tokenId))); } catch { /* no label */ }
+
     return json({
+      prizeLabel: prize,
       identifier: tokenId,
       contract: BBB4_CONTRACT,
       token_standard: 'erc721',

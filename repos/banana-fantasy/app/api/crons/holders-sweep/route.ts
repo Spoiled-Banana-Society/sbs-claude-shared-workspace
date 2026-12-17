@@ -8,6 +8,7 @@
  * prizes already pay the on-chain owner. Cost ≈ 14k Firestore reads/night ≈ $0.01.
  */
 import { FieldValue } from 'firebase-admin/firestore';
+import { refreshOpenSeaTokens } from '@/lib/opensea';
 import { json, jsonError, getSearchParam } from '@/lib/api/routeUtils';
 import { requireAdmin } from '@/lib/adminAuth';
 import { recordCronHeartbeat } from '@/lib/cronHeartbeat';
@@ -85,7 +86,18 @@ export async function GET(req: Request) {
     }
     await flush();
 
-    const summary = { status: 'ok', dryRun, onchainTokens: holders.size, engineTokens: drafter.size, mismatches: mismatches.size, upserts, deletes };
+    // Cards whose prize record changed in the last 26h (awarded or claimed): re-send the OpenSea refresh so the
+    // PRIZES trait there matches the card ("$20.00 USDC" → "Claimed"). The refresh fired at claim time can read a
+    // cached copy; this is the guaranteed catch-up.
+    let prizeRefreshed = 0;
+    try {
+      const since = new Date(Date.now() - 26 * 3600_000).toISOString();
+      const changed = await db.collection('card_winnings').where('updatedAt', '>=', since).select().get();
+      const ids = changed.docs.map((d) => d.id).filter((id) => /^\d+$/.test(id));
+      if (ids.length && !dryRun) prizeRefreshed = await refreshOpenSeaTokens(ids);
+    } catch (err) { logger.warn('holders_sweep.prize_refresh_failed', { err: String(err) }); }
+
+    const summary = { status: 'ok', dryRun, onchainTokens: holders.size, engineTokens: drafter.size, mismatches: mismatches.size, upserts, deletes, prizeRefreshed };
     if (!dryRun) await recordCronHeartbeat('holders-sweep', summary);
     logger.info('holders_sweep.done', summary);
     return json(summary);

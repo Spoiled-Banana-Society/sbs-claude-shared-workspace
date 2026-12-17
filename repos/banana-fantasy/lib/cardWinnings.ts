@@ -209,6 +209,19 @@ function toCard(id: string, x: Record<string, unknown>): CardWinnings {
   };
 }
 
+/**
+ * What a card says about its prize money, everywhere (OpenSea PRIZES trait + our marketplace): the amount still ON the
+ * card (what a buyer would receive), "Claimed" once it has won money and all of it was moved off, or null (show
+ * nothing) if it never won. Boris 2026-12-17 — the old trait showed the lifetime total forever, so a claimed card
+ * still read "$20.00".
+ */
+export function prizeLabel(x: { onCard?: unknown; totalAwarded?: unknown } | null | undefined): string | null {
+  const on = Number(x?.onCard ?? 0); const total = Number(x?.totalAwarded ?? 0);
+  if (Number.isFinite(on) && on > 0) return `$${on.toFixed(2)} USDC`;
+  if (Number.isFinite(total) && total > 0) return 'Claimed';
+  return null;
+}
+
 export async function getCardWinningsForTokens(tokenIds: string[]): Promise<Map<string, CardWinnings>> {
   const db = getAdminFirestore(); const out = new Map<string, CardWinnings>();
   const ids = Array.from(new Set(tokenIds.filter((t) => /^[A-Za-z0-9_-]{1,80}$/.test(t)))); // token ids, plus seat ids for unlinked seats
@@ -273,6 +286,8 @@ export async function transferCardWinnings(wallet: string, tokenIds?: string[]):
   }
   const total = r2(transferred.reduce((s, t) => s + t.amount, 0));
   if (transferred.length) logger.info('card_winnings.transferred', { wallet: w, total, tokens: transferred.map((t) => t.tokenId) });
+  // Tell OpenSea the card's PRIZES trait changed (amount → "Claimed"). Best-effort; the nightly sweep re-sends it.
+  if (transferred.length) { try { await refreshOpenSeaTokens(transferred.map((t) => t.tokenId)); } catch { /* nightly sweep covers it */ } }
   return { transferred, total, skipped };
 }
 

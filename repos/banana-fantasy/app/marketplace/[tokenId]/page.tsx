@@ -1533,6 +1533,19 @@ export default function NftDetailPage() {
           </div>
 
           {/* Stats Row */}
+          {(nft as { prizeLabel?: string | null } | null)?.prizeLabel && (() => {
+            const label = String((nft as { prizeLabel?: string | null }).prizeLabel);
+            const claimed = label === 'Claimed';
+            return (
+              <div className="mb-3 flex items-center justify-between gap-3 bg-bg-secondary border border-bg-tertiary rounded-xl px-4 py-3">
+                <div>
+                  <p className="text-text-muted text-[10px] uppercase tracking-wider">Prizes on this team</p>
+                  {!claimed && <p className="text-text-muted text-[11px] mt-0.5">Goes with the team to whoever owns it</p>}
+                </div>
+                <p className={`font-mono font-bold ${claimed ? 'text-sm text-text-muted' : 'text-lg text-banana'}`}>{claimed ? 'Claimed' : label.replace(' USDC', '')}</p>
+              </div>
+            );
+          })()}
           {hasSeasonStats && (
             <div className={`grid ${hasValidRank ? 'grid-cols-3' : 'grid-cols-2'} gap-3 mb-6`}>
               {hasValidRank && (
