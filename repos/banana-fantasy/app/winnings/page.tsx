@@ -136,6 +136,15 @@ export default function PrizesPage() {
     }).format(amount);
   };
 
+  // "Dec 16" (this year) / "Dec 16, 2025" (older) — same style as the withdrawal tracker.
+  const niceDate = (iso?: string | null) => {
+    if (!iso) return '';
+    // A bare date ("2026-12-16") has no time zone — read it as that calendar day, not UTC midnight (which shows a day early in the US).
+    const bare = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso));
+    const d = bare ? new Date(Number(bare[1]), Number(bare[2]) - 1, Number(bare[3])) : new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
+    return d.toLocaleDateString('en-US', d.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+  };
   const formatBalance = (amount: number) => {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -532,12 +541,12 @@ export default function PrizesPage() {
                     <p className="text-[11px] text-text-muted mt-0.5">
                       {item.type === 'withdrawal'
                         ? ((item.status as string) === 'paid' && item.updatedAt
-                            ? `Paid ${item.updatedAt.slice(0, 10)} · requested ${item.createdAt?.slice(0, 10) ?? ''}`
-                            : `Requested ${item.createdAt?.slice(0, 10) ?? ''}`)
+                            ? `Paid ${niceDate(item.updatedAt)} · requested ${niceDate(item.createdAt)}`
+                            : `Requested ${niceDate(item.createdAt)}`)
                         : item.paidDate
-                          ? `Paid ${item.paidDate}`
+                          ? `Paid ${niceDate(item.paidDate)}`
                           : item.createdAt
-                            ? `Won ${item.createdAt.slice(0, 10)}`
+                            ? `Won ${niceDate(item.createdAt)}`
                             : ''}
                     </p>
                   </div>
