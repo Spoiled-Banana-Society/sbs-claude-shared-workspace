@@ -37,6 +37,14 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
               const hl = highlightCardId && (r.cardId === highlightCardId || r.token === highlightCardId);
               return (
                 <div key={r.cardId}>
+                {/* The cut: everything above this line advances (shown once the pod has scores). */}
+                {data.started && r.rank === (data.advance ?? 2) + 1 && (
+                  <div className="flex items-center gap-2 py-1.5" aria-hidden="true">
+                    <span className="h-px flex-1 bg-green-400/40" />
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-green-400/80">Top {data.advance ?? 2} advance</span>
+                    <span className="h-px flex-1 bg-green-400/40" />
+                  </div>
+                )}
                 <button type="button" onClick={() => setOpen((cur) => (cur === r.cardId ? null : r.cardId))} aria-expanded={open === r.cardId} className={`w-full text-left flex items-center gap-3 py-2.5 px-1 rounded-lg hover:bg-white/[0.04] transition-colors ${hl ? 'bg-banana/[0.07]' : ''}`}>
                   <span className={`w-6 text-center text-sm font-bold tabular-nums ${r.advancing ? 'text-green-400' : 'text-white/35'}`}>{data.started ? r.rank : '–'}</span>
                   <AvatarWithBadge imageUrl={u?.imageUrl ?? null} alt={u?.displayName || 'player'} size={28} equippedBadge={u?.equippedBadge ?? null} ripeness={u?.ripeness ?? null} showBadge={false} useNextImage={false} />
@@ -45,7 +53,13 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
                     <p className="text-white/40 text-[11px] break-words">Team #{r.token ?? r.cardId} · {r.leagueName}{r.via === 'wildcard' ? ' · Wildcard' : ''}</p>
                   </div>
                   {typeof r.left === 'number' && r.left > 0 && <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-white/10 text-gray-300 tabular-nums whitespace-nowrap">{r.left} left</span>}
-                  <span className={`text-sm font-semibold tabular-nums ${r.advancing ? 'text-green-400' : 'text-white'}`}>{r.score.toFixed(2)}</span>
+                  <span className="shrink-0 text-right">
+                    <span className={`block text-sm font-semibold tabular-nums ${r.advancing ? 'text-green-400' : 'text-white'}`}>{r.score.toFixed(2)}</span>
+                    {/* Points behind the last advancing spot. */}
+                    {data.started && r.rank > (data.advance ?? 2) && (
+                      <span className="block text-[10px] text-white/40 tabular-nums whitespace-nowrap">{Math.max(0, (data.rows[(data.advance ?? 2) - 1]?.score ?? 0) - r.score).toFixed(1)} back</span>
+                    )}
+                  </span>
                   <span className={`text-white/30 text-xs shrink-0 transition-transform ${open === r.cardId ? 'rotate-90' : ''}`} aria-hidden="true">›</span>
                 </button>
                 {open === r.cardId && (
