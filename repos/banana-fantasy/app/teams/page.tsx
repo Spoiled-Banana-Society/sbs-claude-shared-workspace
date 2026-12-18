@@ -665,7 +665,7 @@ export default function StandingsPage() {
                       <button
                         key={key}
                         onClick={() => setRankFilter((cur) => (cur === key ? 'all' : key))}
-                        className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border transition-all ${rankFilter === key ? `bg-white/10 border-white/20 ${tone}` : `bg-white/[0.03] border-white/[0.06] ${tone} hover:bg-white/[0.06]`}`}
+                        className={`shrink-0 whitespace-nowrap px-2 py-1.5 text-[11px] sm:px-3 sm:text-[12px] rounded-[10px] font-semibold border transition-all ${rankFilter === key ? `bg-white/10 border-white/20 ${tone}` : `bg-white/[0.03] border-white/[0.06] ${tone} hover:bg-white/[0.06]`}`}
                       >
                         {label}
                       </button>
@@ -688,8 +688,8 @@ export default function StandingsPage() {
                         </div>
                       )}
                       {/* Everything fits without sideways scrolling on a phone (Boris 2026-12-18): this row wraps; the pod places below are a 5-across grid = two lines for all ten. */}
-                      <div className="flex flex-wrap items-center gap-2 px-1 mb-2">
-                        <span className="hidden sm:inline-block shrink-0 w-[58px] text-[10px] font-bold uppercase tracking-wider text-white/40">Playoffs</span>
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 px-1 mb-2">
+                        <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-white/40 sm:w-[58px]">Playoffs</span>
                         {pchip('playoffs', `Still alive · ${alive}`, 'text-banana')}
                         {fin > 0 && pchip('finals', `Finals · ${fin}`, 'text-banana')}
                         {hofN > 0 && pchip('hof', `HOF · ${hofN}`, 'text-hof')}
