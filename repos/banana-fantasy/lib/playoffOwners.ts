@@ -6,6 +6,7 @@
  * The owner written here always comes from a FRESH on-chain read, never from the caller, so this is safe to trigger
  * from the (unauthenticated) marketplace activity log.
  */
+import { FieldValue } from 'firebase-admin/firestore';
 import type { Firestore, DocumentReference } from 'firebase-admin/firestore';
 import { resolveOnchainOwners } from '@/lib/cardWinnings';
 import { logger } from '@/lib/logger';
@@ -36,12 +37,36 @@ export async function syncPlayoffOwnerForToken(db: Firestore, tokenId: string): 
   return applyPlayoffOwner(ref, tok, owner, 'sale');
 }
 
+/**
+ * Viewer-driven catch-up (Boris 2026-12-18: an OpenSea purchase must not wait until the nightly sweep): given the tokens a
+ * wallet's own page says it holds, find playoff entries for those tokens listed under someone else, confirm on-chain that
+ * this wallet really holds them, and move them. Costs a few small lookups only for tokens not already in the wallet's
+ * playoff list. Returns the ids of entries that were moved to this wallet.
+ */
+export async function claimPlayoffEntriesForHolder(db: Firestore, wallet: string, heldTokens: string[], alreadyMine: Set<string>): Promise<string[]> {
+  const w = wallet.toLowerCase();
+  const missing = Array.from(new Set(heldTokens.filter((t) => REAL_TOKEN.test(t) && !alreadyMine.has(t)))).slice(0, 500);
+  if (!missing.length) return [];
+  const found: Array<{ ref: DocumentReference; token: string }> = [];
+  for (let i = 0; i < missing.length; i += 30) {
+    const q = await db.collection('playoff_entries').where('token', 'in', missing.slice(i, i + 30)).get();
+    for (const d of q.docs) { const x = d.data() as { owner?: string; token?: string; alive?: boolean }; if (x.alive !== false && String(x.owner ?? '').toLowerCase() !== w) found.push({ ref: d.ref, token: String(x.token) }); }
+  }
+  if (!found.length) return [];
+  const owners = await resolveOnchainOwners(found.map((f) => f.token), { fresh: true });
+  const moved: string[] = [];
+  for (const f of found) if (owners.get(f.token) === w) { const r = await applyPlayoffOwner(f.ref, f.token, w, 'holder opened My Teams'); if (r) moved.push(r.cardId); }
+  return moved;
+}
+
 /** Write the new owner onto one entry (no-op when it already matches). Shared with the nightly sweep. */
 export async function applyPlayoffOwner(ref: DocumentReference, tokenId: string, owner: string, why: string): Promise<{ cardId: string; from: string; to: string } | null> {
   const cur = (await ref.get()).data() as { owner?: string } | undefined;
   const from = String(cur?.owner ?? '').toLowerCase(); const to = owner.toLowerCase();
   if (!cur || !to || from === to) return null;
   await ref.update({ owner: to, token: tokenId, ownerCorrectedFrom: from, ownerCorrectedAt: new Date().toISOString(), ownerCorrectedWhy: `on-chain holder changed (${why})` });
+  // Same fact for the leaderboard / league views, which read the holder overlay (otherwise they wait for the nightly sweep).
+  try { await ref.firestore.collection('token_holders').doc(tokenId).set({ holder: to, source: `playoff-owner-sync (${why})`, updatedAt: FieldValue.serverTimestamp() }, { merge: true }); } catch { /* nightly sweep covers it */ }
   logger.info('playoff_entries.owner_moved', { cardId: ref.id, tokenId, from, to, why });
   return { cardId: ref.id, from, to };
 }

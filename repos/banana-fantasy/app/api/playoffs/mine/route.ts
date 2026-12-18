@@ -8,6 +8,7 @@ import { getSearchParam, json } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
 import { isWalletAdmin } from '@/lib/adminAllowlist';
 import { readStandings } from '@/lib/playoffStandings';
+import { claimPlayoffEntriesForHolder } from '@/lib/playoffOwners';
 import { currentGameweek } from '@/lib/season';
 
 export const dynamic = 'force-dynamic';
@@ -41,7 +42,18 @@ export async function GET(req: Request) {
   const wallet = (getSearchParam(req, 'wallet') || '').toLowerCase();
   if (!isFirestoreConfigured() || !/^0x[0-9a-f]{40}$/.test(wallet)) return json({ live: false, entries: [] }, { status: 200, headers });
   const db = getAdminFirestore();
-  const [meta, snap] = await Promise.all([db.doc('playoff_meta/2026').get(), db.collection('playoff_entries').where('owner', '==', wallet).get()]);
+  // eslint-disable-next-line prefer-const
+  let [meta, snap] = await Promise.all([db.doc('playoff_meta/2026').get(), db.collection('playoff_entries').where('owner', '==', wallet).get()]);
+  // Tokens this wallet's own page says it holds (My Teams' live on-chain list): if one is a playoff team still listed
+  // under its previous owner (bought on OpenSea / transferred), confirm on-chain and move it now instead of at the nightly sweep.
+  const held = (getSearchParam(req, 'tokens') || '').split(',').map((t) => t.trim()).filter((t) => /^\d{1,11}$/.test(t)).slice(0, 500);
+  if (meta.exists && held.length) {
+    try {
+      const mine = new Set(snap.docs.map((d) => String((d.data() as { token?: unknown }).token ?? '')));
+      const moved = await claimPlayoffEntriesForHolder(db, wallet, held, mine);
+      if (moved.length) snap = await db.collection('playoff_entries').where('owner', '==', wallet).get();
+    } catch { /* the nightly sweep is the backstop */ }
+  }
   const entries: PlayoffEntry[] = snap.docs.map((d) => {
     const x = d.data() as Record<string, unknown>;
     const stage = String(x.stage ?? 'round1') as PlayoffEntry['stage'];

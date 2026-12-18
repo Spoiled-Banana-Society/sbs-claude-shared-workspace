@@ -197,7 +197,7 @@ export default function StandingsPage() {
 
   // Playoffs (2026-12-15): which of this owner's teams advanced. `playoffs.ready` stays false until the server
   // confirms playoffs exist and the list loaded, so a slow/failed load can never show a live team as eliminated.
-  const playoffs = usePlayoffEntries(user?.walletAddress);
+  const playoffs = usePlayoffEntries(user?.walletAddress, heldTokenIds);
   const playoffFor = React.useCallback((l: League) => {
     if (!playoffs.ready) return undefined;
     const e = playoffs.find(nftByLeague.get(l.id)?.tokenId ?? l.tokenId, l.id);

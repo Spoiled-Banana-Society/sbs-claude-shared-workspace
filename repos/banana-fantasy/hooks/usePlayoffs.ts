@@ -18,11 +18,13 @@ export interface PlayoffLookup {
 }
 
 /** The viewer's teams that made the playoffs. One CDN-cached fetch per wallet; no polling. */
-export function usePlayoffEntries(wallet: string | undefined | null): PlayoffLookup {
+export function usePlayoffEntries(wallet: string | undefined | null, heldTokens?: string[]): PlayoffLookup {
   const w = (wallet || '').toLowerCase();
+  // Tokens the page knows this wallet holds on-chain — lets a just-bought playoff team attach to its new owner right away.
+  const held = useMemo(() => Array.from(new Set((heldTokens ?? []).filter((t) => /^\d{1,11}$/.test(t)))).sort().slice(0, 500).join(','), [heldTokens]);
   const q = useSWRLike<MineResponse | null>(
-    w ? `playoffs-mine:${w}` : null,
-    ({ signal }) => fetchJson<MineResponse>('/api/playoffs/mine', { signal, query: { wallet: w } }),
+    w ? `playoffs-mine:${w}:${held || '0'}` : null,
+    ({ signal }) => fetchJson<MineResponse>('/api/playoffs/mine', { signal, query: { wallet: w, ...(held ? { tokens: held } : {}) } }),
     { enabled: !!w, fallbackData: null, revalidateOnFocus: false },
   );
   return useMemo(() => {
