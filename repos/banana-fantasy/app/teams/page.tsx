@@ -294,7 +294,7 @@ export default function StandingsPage() {
     } else if (typeFilter !== 'all') {
       result = result.filter((league) => league.type === typeFilter);
     }
-    if (typeof rankFilter === 'number') result = result.filter((l) => l.leagueRank === rankFilter);
+    if (typeof rankFilter === 'number') result = result.filter((l) => { if (!playoffs.ready) return l.leagueRank === rankFilter; const k = playoffFor(l); return k?.kind === 'pod' && !!k.podStarted && k.podRank === rankFilter; });
     else if (rankFilter === 'top5') result = result.filter((l) => l.weeklyRank > 0 && l.weeklyRank <= 5);
     else if (rankFilter === 'playoffs') result = result.filter((l) => { const k = playoffFor(l)?.kind; return k === 'pod' || k === 'finals'; });
     else if (rankFilter === 'finals') result = result.filter((l) => playoffFor(l)?.kind === 'finals');
@@ -368,9 +368,18 @@ export default function StandingsPage() {
       }
       if (sortOrder === 'rank' && playoffs.ready) {
         // Playoffs: teams still alive first (Finals, then pods), eliminated last.
-        const g = (l: League) => { const k = playoffFor(l)?.kind; return k === 'finals' ? 0 : k === 'pod' ? 1 : 2; };
-        const ga = g(a), gb = g(b);
+        // Pod teams first, best live pod place on top (1st, 2nd, …); then teams waiting in the Finals; eliminated last.
+        const ka = playoffFor(a), kb = playoffFor(b);
+        const g = (k: ReturnType<typeof playoffFor>) => (k?.kind === 'pod' ? 0 : k?.kind === 'finals' ? 1 : 2);
+        const ga = g(ka), gb = g(kb);
         if (ga !== gb) return ga - gb;
+        if (ga === 0) {
+          const pa = ka?.kind === 'pod' && ka.podStarted && ka.podRank ? ka.podRank : 99;
+          const pb = kb?.kind === 'pod' && kb.podStarted && kb.podRank ? kb.podRank : 99;
+          if (pa !== pb) return pa - pb;
+          const sa = Number((a as { weeklyScore?: number }).weeklyScore ?? 0), sb = Number((b as { weeklyScore?: number }).weeklyScore ?? 0);
+          if (sa !== sb) return sb - sa;
+        }
       }
       if (sortOrder === 'rank') {
         // 1st..10th, unscored teams last; ties by season points, then newest league.
@@ -606,8 +615,6 @@ export default function StandingsPage() {
                     const fin = kinds.filter((k) => k?.kind === 'finals').length;
                     const hofN = kinds.filter((k) => k?.hofTrack).length;
                     const out = kinds.filter((k) => k?.kind === 'out').length;
-                    const adv = kinds.filter((k) => k?.kind === 'pod' && k.podStarted && k.podAdvancing).length;
-                    const chase = kinds.filter((k) => k?.kind === 'pod' && k.podStarted && !k.podAdvancing).length;
                     const pchip = (key: 'playoffs' | 'finals' | 'hof' | 'out' | 'adv' | 'chase', label: string, tone: string) => (
                       <button
                         key={key}
@@ -621,8 +628,6 @@ export default function StandingsPage() {
                       <div className="flex flex-wrap items-center gap-2 px-1 mb-2">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-white/40 mr-1">Playoffs</span>
                         {pchip('playoffs', `Still alive · ${alive}`, 'text-banana')}
-                        {adv + chase > 0 && pchip('adv', `Advancing now · ${adv}`, 'text-green-400')}
-                        {adv + chase > 0 && pchip('chase', `Outside top 2 · ${chase}`, 'text-white/60')}
                         {fin > 0 && pchip('finals', `In the Finals · ${fin}`, 'text-banana')}
                         {hofN > 0 && pchip('hof', `HOF playoffs · ${hofN}`, 'text-hof')}
                         {out > 0 && pchip('out', `Eliminated · ${out}`, 'text-white/45')}
@@ -641,7 +646,12 @@ export default function StandingsPage() {
                   {/* Standing summary — how many teams sit 1st…10th in their league, top-5 overall this week, money on cards. Chips filter. */}
                   {seasonUiLive() && (() => {
                     const byPlace = new Map<number, number>();
-                    for (const l of mergedLeagues) if (l.leagueRank >= 1 && l.leagueRank <= 10) byPlace.set(l.leagueRank, (byPlace.get(l.leagueRank) ?? 0) + 1);
+                    // Regular season: place in the league. Playoffs: LIVE place in this round's pod (the league finish is frozen).
+                    for (const l of mergedLeagues) {
+                      const k = playoffs.ready ? playoffFor(l) : null;
+                      const place = playoffs.ready ? (k?.kind === 'pod' && k.podStarted && k.podRank ? k.podRank : 0) : l.leagueRank;
+                      if (place >= 1 && place <= 10) byPlace.set(place, (byPlace.get(place) ?? 0) + 1);
+                    }
                     const placed = Array.from(byPlace.values()).reduce((a, b) => a + b, 0);
                     const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
                     const placeTone = (n: number) => (n === 1 ? 'text-banana' : n === 2 ? 'text-green-400' : 'text-white/80');
@@ -661,8 +671,7 @@ export default function StandingsPage() {
                     if (placed + top5 === 0 && cardWinnings.total <= 0) return null; // nothing to show yet
                     return (
                       <div className="flex flex-wrap items-center gap-2 px-1 mb-3">
-                        {/* League-place counts are the frozen regular-season finish — hidden once the playoffs are on (the Playoffs chips above are the live picture). */}
-                        {!playoffs.ready && Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (byPlace.get(n) ?? 0) > 0 && chip(n, `${ordinal(n)} in league · ${byPlace.get(n)}`, placeTone(n), n <= 2))}
+                        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (byPlace.get(n) ?? 0) > 0 && chip(n, playoffs.ready ? `${ordinal(n)} in pod · ${byPlace.get(n)}${n <= 2 ? ' · advancing' : ''}` : `${ordinal(n)} in league · ${byPlace.get(n)}`, placeTone(n), n <= 2))}
                         {top5 > 0 && chip('top5', `Top 5 overall this week · ${top5}`, 'text-banana')}
                         {cardWinnings.total > 0 && (
                           <span className="ml-auto text-[12px] font-semibold text-banana">${cardWinnings.total.toFixed(2)} on your cards</span>
@@ -676,7 +685,7 @@ export default function StandingsPage() {
                       onClick={() => setSortOrder(prev => prev === 'rank' ? 'weekly' : prev === 'weekly' ? 'newest' : prev === 'newest' ? 'oldest' : (seasonUiLive() ? 'rank' : 'newest'))}
                       className="text-white/30 text-xs hover:text-white/60 transition-colors"
                     >
-                      {sortOrder === 'rank' ? 'Best league rank first' : sortOrder === 'weekly' ? 'Best weekly rank first' : sortOrder === 'oldest' ? 'Oldest first ↑' : 'Newest first ↓'}
+                      {sortOrder === 'rank' ? (playoffs.ready ? 'Best pod place first' : 'Best league rank first') : sortOrder === 'weekly' ? 'Best weekly rank first' : sortOrder === 'oldest' ? 'Oldest first ↑' : 'Newest first ↓'}
                     </button>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-5">
