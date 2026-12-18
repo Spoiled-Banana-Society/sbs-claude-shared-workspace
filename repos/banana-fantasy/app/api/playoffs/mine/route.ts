@@ -30,6 +30,8 @@ export interface PlayoffEntry {
   podAdvancing?: boolean;
   /** False until any team in the pod has scored this round. */
   podStarted?: boolean;
+  /** Roster players whose NFL game this week isn't final yet; null when unknown. */
+  podLeft?: number | null;
 }
 
 export async function GET(req: Request) {
@@ -54,7 +56,7 @@ export async function GET(req: Request) {
   if (meta.exists && entries.length) {
     try {
       const st = await readStandings(db, currentGameweek());
-      for (const e of entries) { const t = st[e.cardId]; if (t && e.alive && e.pod === t[1] && e.round === t[0]) { e.podRank = t[2]; e.podScore = t[3]; e.podAdvancing = t[4] === 1; e.podStarted = t[5] === 1; } }
+      for (const e of entries) { const t = st[e.cardId]; if (t && e.alive && e.pod === t[1] && e.round === t[0]) { e.podRank = t[2]; e.podScore = t[3]; e.podAdvancing = t[4] === 1; e.podStarted = t[5] === 1; e.podLeft = typeof t[6] === 'number' && t[6] >= 0 ? t[6] : null; } }
     } catch { /* places are optional */ }
   }
   // KFFL private board: only tells the page whether to show the button; the board itself is auth-gated.

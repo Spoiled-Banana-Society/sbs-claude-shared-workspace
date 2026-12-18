@@ -6,10 +6,11 @@
 import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
 import { getSearchParam, json, jsonError } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
+import { rosterTeam, teamsLeftFor } from '@/lib/playersLeft';
 
 export const dynamic = 'force-dynamic';
 
-export interface PlayoffPodRow { cardId: string; token: string | null; owner: string; leagueName: string; level: string; seed: number; via: string; regularSeasonPoints: number; score: number; rank: number; advancing: boolean; lineup: Array<{ pos: string; player: string; score: number }> }
+export interface PlayoffPodRow { cardId: string; token: string | null; owner: string; leagueName: string; level: string; seed: number; via: string; regularSeasonPoints: number; score: number; rank: number; advancing: boolean; /** players still to play this week; null = unknown */ left: number | null; lineup: Array<{ pos: string; player: string; score: number; toPlay?: boolean }> }
 
 export async function GET(req: Request) {
   const limited = rateLimit(req, RATE_LIMITS.general);
@@ -28,19 +29,20 @@ export async function GET(req: Request) {
     db.getAll(...ids.map((id) => db.collection('playoff_entries').doc(id))),
     db.getAll(...ids.map((id) => db.collection(`draftTokenLeaderboard/${gw}/cards`).doc(id))),
   ]);
-  const scoreOf = new Map<string, { score: number; slots: number[]; lineup: Array<{ pos: string; player: string; score: number }> }>();
+  const teamsLeft = await teamsLeftFor(db, gw);
+  const scoreOf = new Map<string, { score: number; slots: number[]; left: number | null; lineup: Array<{ pos: string; player: string; score: number; toPlay?: boolean }> }>();
   for (const s of scored) {
-    const x = (s.data() ?? {}) as { ScoreWeek?: number; Roster?: Record<string, Array<{ ScoreWeek?: number; PlayerId?: string }>> };
-    const slots: number[] = []; const lineup: Array<{ pos: string; player: string; score: number }> = [];
-    for (const pos of ['QB', 'RB', 'WR', 'TE', 'DST']) for (const pl of x.Roster?.[pos] ?? []) { const sc = Math.round(Number(pl?.ScoreWeek ?? 0) * 100) / 100; slots.push(Number(pl?.ScoreWeek ?? 0)); lineup.push({ pos, player: String(pl?.PlayerId ?? '').replace('-', ' '), score: sc }); }
+    const x = (s.data() ?? {}) as { ScoreWeek?: number; Roster?: Record<string, Array<{ ScoreWeek?: number; PlayerId?: string; Team?: string }>> };
+    const slots: number[] = []; const lineup: Array<{ pos: string; player: string; score: number; toPlay?: boolean }> = []; let left = 0;
+    for (const pos of ['QB', 'RB', 'WR', 'TE', 'DST']) for (const pl of x.Roster?.[pos] ?? []) { const sc = Math.round(Number(pl?.ScoreWeek ?? 0) * 100) / 100; slots.push(Number(pl?.ScoreWeek ?? 0)); const toPlay = !!teamsLeft && teamsLeft.has(rosterTeam(pl)); if (toPlay) left++; lineup.push({ pos, player: String(pl?.PlayerId ?? '').replace('-', ' '), score: sc, ...(toPlay ? { toPlay: true } : {}) }); }
     slots.sort((a, b) => b - a);
-    scoreOf.set(s.id, { score: Math.round(Number(x.ScoreWeek ?? 0) * 100) / 100, slots, lineup });
+    scoreOf.set(s.id, { score: Math.round(Number(x.ScoreWeek ?? 0) * 100) / 100, slots, left: teamsLeft ? left : null, lineup });
   }
   const seedKey = round === 2 ? 'r2Seed' : 'r1Seed';
   const rows = entries.map((e) => {
     const x = (e.data() ?? {}) as Record<string, unknown>;
-    const sc = scoreOf.get(e.id) ?? { score: 0, slots: [], lineup: [] };
-    return { cardId: e.id, token: x.token ? String(x.token) : null, owner: String(x.owner ?? ''), leagueName: String(x.leagueName ?? ''), level: String(x.level ?? 'Pro'), seed: Number(x[seedKey] ?? 0), via: String(x.via ?? ''), regularSeasonPoints: Number(x.regularSeasonPoints ?? 0), score: sc.score, slots: sc.slots, lineup: sc.lineup };
+    const sc = scoreOf.get(e.id) ?? { score: 0, slots: [], left: null, lineup: [] };
+    return { cardId: e.id, token: x.token ? String(x.token) : null, owner: String(x.owner ?? ''), leagueName: String(x.leagueName ?? ''), level: String(x.level ?? 'Pro'), seed: Number(x[seedKey] ?? 0), via: String(x.via ?? ''), regularSeasonPoints: Number(x.regularSeasonPoints ?? 0), score: sc.score, slots: sc.slots, left: sc.left, lineup: sc.lineup };
   });
   rows.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;

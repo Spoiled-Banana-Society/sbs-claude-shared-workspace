@@ -44,6 +44,7 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
                     <p className={`text-sm font-medium break-words ${mine ? 'text-banana' : 'text-white'}`}>{u?.displayName || bananaPlaceholderName(r.owner)}{mine && <span className="ml-1.5 text-[10px] text-banana/60">(You)</span>}</p>
                     <p className="text-white/40 text-[11px] break-words">Team #{r.token ?? r.cardId} · {r.leagueName}{r.via === 'wildcard' ? ' · Wildcard' : ''}</p>
                   </div>
+                  {typeof r.left === 'number' && r.left > 0 && <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-white/10 text-gray-300 tabular-nums whitespace-nowrap">{r.left} left</span>}
                   <span className={`text-sm font-semibold tabular-nums ${r.advancing ? 'text-green-400' : 'text-white'}`}>{r.score.toFixed(2)}</span>
                   <span className={`text-white/30 text-xs shrink-0 transition-transform ${open === r.cardId ? 'rotate-90' : ''}`} aria-hidden="true">›</span>
                 </button>
@@ -59,7 +60,9 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
                             {ps.map((p, k) => (
                               <div key={`${p.player}-${k}`} className="flex items-center justify-between gap-2 text-xs">
                                 <span className="text-white/75">{p.player}</span>
-                                <span className={`tabular-nums ${p.score > 0 ? 'text-white/80' : 'text-white/30'}`}>{p.score.toFixed(2)}</span>
+                                {p.toPlay && p.score === 0
+                                  ? <span className="text-[10px] text-banana/70 whitespace-nowrap">to play</span>
+                                  : <span className={`tabular-nums ${p.score > 0 ? 'text-white/80' : 'text-white/30'}`}>{p.score.toFixed(2)}</span>}
                               </div>
                             ))}
                           </div>

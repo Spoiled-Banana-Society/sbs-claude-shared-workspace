@@ -58,6 +58,7 @@ export function MyPodsModal({ walletAddress, onClose, onOpenPod }: { walletAddre
                     <p className="text-sm font-semibold text-banana">Pod #{p.pod}</p>
                     <p className="text-white/45 text-[11px] break-words">Team #{t.teamNumber} · {t.leagueName}</p>
                   </div>
+                  {typeof t.left === 'number' && t.left > 0 && <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-white/10 text-gray-300 tabular-nums whitespace-nowrap">{t.left} left</span>}
                   <div className="text-right shrink-0">
                     <p className={`text-sm font-semibold tabular-nums ${t.advancing ? 'text-green-400' : 'text-white'}`}>{t.score.toFixed(2)}</p>
                     {p.started && <p className={`text-[11px] tabular-nums ${t.rank <= p.advance ? 'text-green-400/70' : 'text-white/40'}`}>{t.rank <= p.advance ? `+${gap.toFixed(1)} over 3rd` : `${Math.abs(gap).toFixed(1)} behind 2nd`}</p>}

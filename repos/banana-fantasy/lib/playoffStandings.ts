@@ -7,31 +7,32 @@
  * Ranking is identical to /api/playoffs/pod: this round's score, then the published slot-by-slot tiebreak, then seed.
  */
 import type { Firestore, DocumentSnapshot } from 'firebase-admin/firestore';
+import { rosterTeam, teamsLeftFor } from '@/lib/playersLeft';
 
-/** [round, pod, rank, score, advancing (1/0), pod started (1/0)] — compact on purpose (≈2,700 teams in one doc). */
-export type StandingTuple = [number, number, number, number, number, number];
-interface AliveLoad { at: number; docs: DocumentSnapshot[]; entries: Map<string, Record<string, unknown>> }
+/** [round, pod, rank, score, advancing (1/0), pod started (1/0), players left (-1 = unknown)] — compact on purpose (≈2,700 teams in one doc). */
+export type StandingTuple = [number, number, number, number, number, number, number?];
+interface AliveLoad { at: number; docs: DocumentSnapshot[]; entries: Map<string, Record<string, unknown>>; teamsLeft: Set<string> | null }
 
 const memo = new Map<string, AliveLoad>();
 const MEMO_MS = 4 * 60_000;
 
 const roundOf = (gameweek: string): number => { const w = Number(gameweek.match(/(\d+)$/)?.[1] ?? 0); return w === 15 ? 1 : w === 16 ? 2 : 0; };
 
-export function computeStandings(gameweek: string, docs: DocumentSnapshot[], entries: Map<string, Record<string, unknown>>): Record<string, StandingTuple> {
+export function computeStandings(gameweek: string, docs: DocumentSnapshot[], entries: Map<string, Record<string, unknown>>, teamsLeft: Set<string> | null = null): Record<string, StandingTuple> {
   const round = roundOf(gameweek);
   if (!round) return {};
   const podKey = round === 2 ? 'r2Pod' : 'r1Pod'; const seedKey = round === 2 ? 'r2Seed' : 'r1Seed'; const stage = `round${round}`;
-  const pods = new Map<number, Array<{ id: string; score: number; slots: number[]; seed: number }>>();
+  const pods = new Map<number, Array<{ id: string; score: number; slots: number[]; seed: number; left: number }>>();
   for (const d of docs) {
     const e = entries.get(d.id);
     if (!e || e.stage !== stage) continue;
     const pod = Number(e[podKey] ?? 0);
     if (!pod) continue;
-    const x = (d.data() ?? {}) as { ScoreWeek?: number; Roster?: Record<string, Array<{ ScoreWeek?: number }>> };
-    const slots: number[] = [];
-    for (const pos of ['QB', 'RB', 'WR', 'TE', 'DST']) for (const pl of x.Roster?.[pos] ?? []) slots.push(Number(pl?.ScoreWeek ?? 0));
+    const x = (d.data() ?? {}) as { ScoreWeek?: number; Roster?: Record<string, Array<{ ScoreWeek?: number; Team?: string; PlayerId?: string }>> };
+    const slots: number[] = []; let left = teamsLeft ? 0 : -1;
+    for (const pos of ['QB', 'RB', 'WR', 'TE', 'DST']) for (const pl of x.Roster?.[pos] ?? []) { slots.push(Number(pl?.ScoreWeek ?? 0)); if (teamsLeft && teamsLeft.has(rosterTeam(pl))) left++; }
     slots.sort((a, b) => b - a);
-    const row = { id: d.id, score: Math.round(Number(x.ScoreWeek ?? 0) * 100) / 100, slots, seed: Number(e[seedKey] ?? 0) };
+    const row = { id: d.id, score: Math.round(Number(x.ScoreWeek ?? 0) * 100) / 100, slots, seed: Number(e[seedKey] ?? 0), left };
     const arr = pods.get(pod); if (arr) arr.push(row); else pods.set(pod, [row]);
   }
   const out: Record<string, StandingTuple> = {};
@@ -42,7 +43,7 @@ export function computeStandings(gameweek: string, docs: DocumentSnapshot[], ent
       return a.seed - b.seed;
     });
     const started = rows.some((r) => r.score > 0) ? 1 : 0;
-    rows.forEach((r, i) => { out[r.id] = [round, pod, i + 1, r.score, started && i < 2 ? 1 : 0, started]; });
+    rows.forEach((r, i) => { out[r.id] = [round, pod, i + 1, r.score, started && i < 2 ? 1 : 0, started, r.left]; });
   });
   return out;
 }
@@ -59,11 +60,12 @@ export async function loadAlive(db: Firestore, gameweek: string): Promise<AliveL
     const snaps = await db.getAll(...ids.slice(i, i + 300).map((id) => db.collection(`draftTokenLeaderboard/${gameweek}/cards`).doc(id)));
     for (const sn of snaps) if (sn.exists) docs.push(sn);
   }
-  const load: AliveLoad = { at: Date.now(), docs, entries };
+  const teamsLeft = await teamsLeftFor(db, gameweek);
+  const load: AliveLoad = { at: Date.now(), docs, entries, teamsLeft };
   memo.set(gameweek, load);
   if (memo.size > 6) memo.delete(memo.keys().next().value as string);
   try {
-    const teams = computeStandings(gameweek, docs, entries);
+    const teams = computeStandings(gameweek, docs, entries, teamsLeft);
     if (Object.keys(teams).length) await db.doc(`playoff_meta/standings-${gameweek}`).set({ gameweek, updatedAt: new Date().toISOString(), teams });
   } catch { /* summary is a convenience; the leaderboard itself never depends on it */ }
   return load;
@@ -82,5 +84,5 @@ export async function readStandings(db: Firestore, gameweek: string): Promise<Re
   const savedAt = toMs(saved?.updatedAt); const scoredAt = toMs((stats.data() as { updatedAt?: unknown } | undefined)?.updatedAt);
   const fresh = !!saved?.teams && (savedAt >= scoredAt || Date.now() - savedAt < 3 * 60_000);
   if (fresh) return saved!.teams!;
-  try { const a = await loadAlive(db, gameweek); return computeStandings(gameweek, a.docs, a.entries); } catch { return saved?.teams ?? {}; }
+  try { const a = await loadAlive(db, gameweek); return computeStandings(gameweek, a.docs, a.entries, a.teamsLeft); } catch { return saved?.teams ?? {}; }
 }

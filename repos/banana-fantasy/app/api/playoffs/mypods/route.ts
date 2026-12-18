@@ -8,10 +8,11 @@
 import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
 import { getSearchParam, json } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
+import { rosterTeam, teamsLeftFor } from '@/lib/playersLeft';
 
 export const dynamic = 'force-dynamic';
 
-export interface MyPodTeam { cardId: string; teamNumber: string; leagueName: string; level: string; rank: number; score: number; advancing: boolean }
+export interface MyPodTeam { cardId: string; teamNumber: string; leagueName: string; level: string; rank: number; score: number; advancing: boolean; left: number | null }
 export interface MyPod { round: number; pod: number; gameweek: string; started: boolean; advance: number; second: number; third: number; teams: MyPodTeam[] }
 
 export async function GET(req: Request) {
@@ -47,19 +48,22 @@ export async function GET(req: Request) {
   const chunked = async (refs: FirebaseFirestore.DocumentReference[]) => { const out: FirebaseFirestore.DocumentSnapshot[] = []; for (let i = 0; i < refs.length; i += 300) out.push(...(await db.getAll(...refs.slice(i, i + 300)))); return out; };
   const [entries, scored] = await Promise.all([chunked(refsE), chunked(refsS)]);
   const entryOf = new Map(entries.map((e) => [e.id, (e.data() ?? {}) as Record<string, unknown>]));
-  const scoreOf = new Map<string, { score: number; slots: number[]; real: string }>();
+  const leftByGw = new Map<string, Set<string> | null>();
+  for (const gw of new Set(Array.from(podCards.values()).map((p) => p.gw))) leftByGw.set(gw, await teamsLeftFor(db, gw));
+  const gwOfCard = new Map<string, string>(); podCards.forEach(({ ids, gw }) => { for (const id of ids) gwOfCard.set(id, gw); });
+  const scoreOf = new Map<string, { score: number; slots: number[]; real: string; left: number | null }>();
   for (const s of scored) {
-    const x = (s.data() ?? {}) as { ScoreWeek?: number; Card?: { RealTokenId?: unknown }; Roster?: Record<string, Array<{ ScoreWeek?: number }>> };
-    const slots: number[] = [];
-    for (const pos of ['QB', 'RB', 'WR', 'TE', 'DST']) for (const pl of x.Roster?.[pos] ?? []) slots.push(Number(pl?.ScoreWeek ?? 0));
+    const x = (s.data() ?? {}) as { ScoreWeek?: number; Card?: { RealTokenId?: unknown }; Roster?: Record<string, Array<{ ScoreWeek?: number; Team?: string; PlayerId?: string }>> };
+    const slots: number[] = []; const tl = leftByGw.get(gwOfCard.get(s.id) ?? '') ?? null; let left = 0;
+    for (const pos of ['QB', 'RB', 'WR', 'TE', 'DST']) for (const pl of x.Roster?.[pos] ?? []) { slots.push(Number(pl?.ScoreWeek ?? 0)); if (tl && tl.has(rosterTeam(pl))) left++; }
     slots.sort((a, b) => b - a);
-    scoreOf.set(s.id, { score: Math.round(Number(x.ScoreWeek ?? 0) * 100) / 100, slots, real: String(x.Card?.RealTokenId ?? '') });
+    scoreOf.set(s.id, { score: Math.round(Number(x.ScoreWeek ?? 0) * 100) / 100, slots, real: String(x.Card?.RealTokenId ?? ''), left: tl ? left : null });
   }
   const pods: MyPod[] = [];
   podCards.forEach(({ ids, gw, advance }, key) => {
     const { round, pod } = podKeys.get(key)!;
     const seedKey = round === 2 ? 'r2Seed' : 'r1Seed';
-    const rows = ids.map((id) => { const e = entryOf.get(id) ?? {}; const sc = scoreOf.get(id) ?? { score: 0, slots: [], real: '' }; return { id, e, seed: Number(e[seedKey] ?? 0), ...sc }; });
+    const rows = ids.map((id) => { const e = entryOf.get(id) ?? {}; const sc = scoreOf.get(id) ?? { score: 0, slots: [], real: '', left: null }; return { id, e, seed: Number(e[seedKey] ?? 0), ...sc }; });
     rows.sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
       for (let i = 0; i < Math.max(a.slots.length, b.slots.length); i++) { const d = (b.slots[i] ?? 0) - (a.slots[i] ?? 0); if (d) return d; }
@@ -70,7 +74,7 @@ export async function GET(req: Request) {
     rows.forEach((r, i) => {
       if (!mineIds.has(r.id)) return;
       const tok = /^\d+$/.test(r.real) ? r.real : (r.e.token ? String(r.e.token) : r.id);
-      teams.push({ cardId: r.id, teamNumber: tok, leagueName: String(r.e.leagueName ?? ''), level: String(r.e.level ?? 'Pro'), rank: i + 1, score: r.score, advancing: started && i < advance });
+      teams.push({ cardId: r.id, teamNumber: tok, leagueName: String(r.e.leagueName ?? ''), level: String(r.e.level ?? 'Pro'), rank: i + 1, score: r.score, advancing: started && i < advance, left: r.left });
     });
     pods.push({ round, pod, gameweek: gw, started, advance, second: rows[advance - 1]?.score ?? 0, third: rows[advance]?.score ?? 0, teams });
   });
