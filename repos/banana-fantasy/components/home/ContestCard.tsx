@@ -68,7 +68,7 @@ export function ContestCard({ contest, onEnter, onDetails }: ContestCardProps) {
           {/* Prize Pool */}
           <div className="flex items-center justify-center gap-2">
             <span className="text-4xl sm:text-5xl md:text-6xl font-extrabold text-banana drop-shadow-lg">{formatCurrency(contest.prizePool)}</span>
-            <span className="text-sm text-white/50 font-medium leading-tight text-left">Guaranteed<br/>Prize Pool</span>
+            <span className="text-sm text-white/50 font-medium leading-tight text-left">Prize Pool</span>
           </div>
 
           {/* 1st Place & Entry */}
