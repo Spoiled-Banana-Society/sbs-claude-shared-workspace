@@ -155,7 +155,9 @@ export async function GET(req: Request) {
       }
     } catch { /* tags are optional */ }
     // Bought teams show the current holder, not the drafter (GatorMAB, Team #13147).
-    const tokOf = (r: Row) => (/^\d+$/.test(r.cardId) ? r.cardId : String(r.teamName.match(/^Team #(\d+)/)?.[1] ?? ''));
+    // A card's own id is its chain token only when it's a normal (short) number. The 66 seats with a long internal id
+    // carry their real token in the team name ("Team #3761") — use that, or a sold seat keeps showing its old owner.
+    const tokOf = (r: Row) => (/^\d{1,11}$/.test(r.cardId) ? r.cardId : String(r.teamName.match(/^Team #(\d{1,11})\b/)?.[1] ?? ''));
     const holders = await resolveHolders(db, rows.map(tokOf).filter(Boolean));
     for (const r of rows) {
       const holder = holders.get(tokOf(r));

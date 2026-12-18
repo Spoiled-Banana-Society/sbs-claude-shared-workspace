@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { syncPlayoffOwnerForToken } from '@/lib/playoffOwners';
 
 const COLLECTION = 'marketplace_activity';
 
@@ -212,6 +213,12 @@ export async function POST(req: NextRequest) {
       txHash: txHash ?? null,
       timestamp: FieldValue.serverTimestamp(),
     });
+
+    // A completed sale: the team's playoff spot follows the card. The new owner is read from the chain, not from this
+    // request, and a failure here never affects the sale or this log entry.
+    if (type === 'buy' || type === 'sell' || type === 'offer_accepted') {
+      try { await syncPlayoffOwnerForToken(db, String(tokenId)); } catch (e) { console.error('[activity] playoff owner sync failed:', e); }
+    }
 
     return NextResponse.json({ ok: true, id: docRef.id });
   } catch (err) {

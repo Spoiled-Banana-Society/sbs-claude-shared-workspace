@@ -9,6 +9,7 @@
  */
 import { FieldValue } from 'firebase-admin/firestore';
 import { refreshOpenSeaTokens } from '@/lib/opensea';
+import { applyPlayoffOwner } from '@/lib/playoffOwners';
 import { json, jsonError, getSearchParam } from '@/lib/api/routeUtils';
 import { requireAdmin } from '@/lib/adminAuth';
 import { recordCronHeartbeat } from '@/lib/cronHeartbeat';
@@ -60,8 +61,13 @@ export async function GET(req: Request) {
 
     // Engine credit (drafter) per numeric token.
     const drafter = new Map<string, string>();
-    const toks = await db.collection('draftTokens').select('OwnerId').get();
-    for (const d of toks.docs) if (/^\d+$/.test(d.id)) drafter.set(d.id, String((d.data() as { OwnerId?: unknown }).OwnerId ?? '').toLowerCase());
+    const toks = await db.collection('draftTokens').select('OwnerId', 'RealTokenId').get();
+    const realOfCard = new Map<string, string>(); // seat card id → its real chain token (for the playoff check below)
+    for (const d of toks.docs) {
+      const x = d.data() as { OwnerId?: unknown; RealTokenId?: unknown };
+      if (/^\d+$/.test(d.id)) drafter.set(d.id, String(x.OwnerId ?? '').toLowerCase());
+      const real = String(x.RealTokenId ?? ''); if (/^\d{1,11}$/.test(real)) realOfCard.set(d.id, real);
+    }
 
     // Mismatches = holder ≠ drafter (and we know both).
     const mismatches = new Map<string, { holder: string; drafter: string }>();
@@ -86,6 +92,21 @@ export async function GET(req: Request) {
     }
     await flush();
 
+    // Playoff spots follow the card: any alive playoff team whose on-chain holder is no longer the listed owner
+    // (sold on OpenSea, transferred, or a marketplace sale the instant hook missed) is moved to the holder.
+    let playoffOwnersMoved = 0;
+    try {
+      const alive = await db.collection('playoff_entries').where('alive', '==', true).select('owner', 'token').get();
+      for (const d of alive.docs) {
+        const x = d.data() as { owner?: string; token?: string | null };
+        const tok = /^\d{1,11}$/.test(String(x.token ?? '')) ? String(x.token) : /^\d{1,11}$/.test(d.id) ? d.id : (realOfCard.get(d.id) ?? '');
+        const h = tok ? holders.get(tok) : undefined;
+        if (!h || h === String(x.owner ?? '').toLowerCase()) continue;
+        if (!dryRun) await applyPlayoffOwner(d.ref, tok, h, 'nightly sweep');
+        playoffOwnersMoved++;
+      }
+    } catch (err) { logger.warn('holders_sweep.playoff_owner_sync_failed', { err: String(err) }); }
+
     // Cards whose prize record changed in the last 26h (awarded or claimed): re-send the OpenSea refresh so the
     // PRIZES trait there matches the card ("$20.00 USDC" → "Claimed"). The refresh fired at claim time can read a
     // cached copy; this is the guaranteed catch-up.
@@ -97,7 +118,7 @@ export async function GET(req: Request) {
       if (ids.length && !dryRun) prizeRefreshed = await refreshOpenSeaTokens(ids);
     } catch (err) { logger.warn('holders_sweep.prize_refresh_failed', { err: String(err) }); }
 
-    const summary = { status: 'ok', dryRun, onchainTokens: holders.size, engineTokens: drafter.size, mismatches: mismatches.size, upserts, deletes, prizeRefreshed };
+    const summary = { status: 'ok', dryRun, onchainTokens: holders.size, engineTokens: drafter.size, mismatches: mismatches.size, upserts, deletes, prizeRefreshed, playoffOwnersMoved };
     if (!dryRun) await recordCronHeartbeat('holders-sweep', summary);
     logger.info('holders_sweep.done', summary);
     return json(summary);
