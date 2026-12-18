@@ -64,6 +64,9 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
                 </button>
                 {open === r.cardId && (
                   <div className="mx-1 mb-2 rounded-lg bg-white/[0.03] border border-white/[0.05] px-3 py-2">
+                    {(r.lineup ?? []).some((p) => typeof p.teams === 'number') && (
+                      <p className="text-[10px] text-white/40 mb-1"><span className="text-banana font-medium">Yellow</span> = only this team has him · ×3 = shared by 3 teams in this pod</p>
+                    )}
                     {(r.lineup ?? []).length === 0 ? <p className="text-white/40 text-xs">Lineup not available.</p> : ['QB', 'RB', 'WR', 'TE', 'DST'].map((pos) => {
                       const ps = (r.lineup ?? []).filter((p) => p.pos === pos);
                       if (!ps.length) return null;
@@ -73,9 +76,9 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
                           <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-x-4">
                             {ps.map((p, k) => (
                               <div key={`${p.player}-${k}`} className="flex items-center justify-between gap-2 text-xs">
-                                <span className="text-white/75">{p.player}</span>
+                                <span className={p.teams === 1 ? 'text-banana font-medium' : 'text-white/75'}>{p.player}{typeof p.teams === 'number' && p.teams > 1 && <span className="ml-1 text-[10px] text-white/35">×{p.teams}</span>}</span>
                                 {p.toPlay && p.score === 0
-                                  ? <span className="text-[10px] text-banana/70 whitespace-nowrap">to play</span>
+                                  ? <span className="text-[10px] text-white/40 whitespace-nowrap">to play</span>
                                   : <span className={`tabular-nums ${p.score > 0 ? 'text-white/80' : 'text-white/30'}`}>{p.score.toFixed(2)}</span>}
                               </div>
                             ))}

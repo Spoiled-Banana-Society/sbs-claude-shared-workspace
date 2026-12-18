@@ -10,7 +10,7 @@ import { rosterTeam, teamsLeftFor } from '@/lib/playersLeft';
 
 export const dynamic = 'force-dynamic';
 
-export interface PlayoffPodRow { cardId: string; token: string | null; owner: string; leagueName: string; level: string; seed: number; via: string; regularSeasonPoints: number; score: number; rank: number; advancing: boolean; /** players still to play this week; null = unknown */ left: number | null; lineup: Array<{ pos: string; player: string; score: number; toPlay?: boolean }> }
+export interface PlayoffPodRow { cardId: string; token: string | null; owner: string; leagueName: string; level: string; seed: number; via: string; regularSeasonPoints: number; score: number; rank: number; advancing: boolean; /** players still to play this week; null = unknown */ left: number | null; lineup: Array<{ pos: string; player: string; score: number; toPlay?: boolean; /** how many of the pod's teams have this player (1 = only this team) */ teams?: number }> }
 
 export async function GET(req: Request) {
   const limited = rateLimit(req, RATE_LIMITS.general);
@@ -38,10 +38,15 @@ export async function GET(req: Request) {
     slots.sort((a, b) => b - a);
     scoreOf.set(s.id, { score: Math.round(Number(x.ScoreWeek ?? 0) * 100) / 100, slots, left: teamsLeft ? left : null, lineup });
   }
+  // How many teams in this pod hold each player: a shared player scores the same for all of them (can't separate
+  // them); a player only one team has is where that team gains or loses ground. Free — the ten lineups are already loaded.
+  const held = new Map<string, number>();
+  scoreOf.forEach((v) => { for (const pl of new Set(v.lineup.map((l) => l.player))) held.set(pl, (held.get(pl) ?? 0) + 1); });
+  scoreOf.forEach((v) => { for (const l of v.lineup as Array<{ player: string; teams?: number }>) l.teams = held.get(l.player) ?? 1; });
   const seedKey = round === 2 ? 'r2Seed' : 'r1Seed';
   const rows = entries.map((e) => {
     const x = (e.data() ?? {}) as Record<string, unknown>;
-    const sc = scoreOf.get(e.id) ?? { score: 0, slots: [], left: null, lineup: [] };
+    const sc = scoreOf.get(e.id) ?? { score: 0, slots: [], left: null, lineup: [] as Array<{ pos: string; player: string; score: number; toPlay?: boolean; teams?: number }> };
     return { cardId: e.id, token: x.token ? String(x.token) : null, owner: String(x.owner ?? ''), leagueName: String(x.leagueName ?? ''), level: String(x.level ?? 'Pro'), seed: Number(x[seedKey] ?? 0), via: String(x.via ?? ''), regularSeasonPoints: Number(x.regularSeasonPoints ?? 0), score: sc.score, slots: sc.slots, left: sc.left, lineup: sc.lineup };
   });
   rows.sort((a, b) => {
