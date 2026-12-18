@@ -660,7 +660,8 @@ export default function StandingsPage() {
                     const fin = kinds.filter((k) => k?.kind === 'finals').length;
                     const hofN = kinds.filter((k) => k?.hofTrack).length;
                     const out = kinds.filter((k) => k?.kind === 'out').length;
-                    const pchip = (key: 'playoffs' | 'finals' | 'hof' | 'out' | 'adv' | 'chase', label: string, tone: string) => (
+                    const moneyTeams = mergedLeagues.filter((l) => moneyOn(l) > 0).length;
+                    const pchip = (key: 'playoffs' | 'finals' | 'hof' | 'out' | 'adv' | 'chase' | 'money', label: string, tone: string) => (
                       <button
                         key={key}
                         onClick={() => setRankFilter((cur) => (cur === key ? 'all' : key))}
@@ -674,7 +675,7 @@ export default function StandingsPage() {
                     return (
                       <>
                       {(hasPod || playoffs.kffl || hofN > 0) && (
-                        <div className="flex items-center gap-2 px-1 overflow-x-auto scrollbar-hide sm:flex-wrap sm:overflow-visible mb-2">
+                        <div className="flex flex-wrap items-center gap-2 px-1 mb-2">
                           {hasPod && (
                             <button type="button" onClick={() => setMyPodsOpen(true)} className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-[10px] text-[12px] font-bold bg-banana text-black hover:bg-banana-dark transition-colors">My Pods ›</button>
                           )}
@@ -686,12 +687,14 @@ export default function StandingsPage() {
                           )}
                         </div>
                       )}
-                      <div className="flex items-center gap-2 px-1 overflow-x-auto scrollbar-hide sm:flex-wrap sm:overflow-visible mb-2">
-                        <span className="shrink-0 w-[58px] text-[10px] font-bold uppercase tracking-wider text-white/40">Playoffs</span>
+                      {/* Everything fits without sideways scrolling on a phone (Boris 2026-12-18): this row wraps; the pod places below are a 5-across grid = two lines for all ten. */}
+                      <div className="flex flex-wrap items-center gap-2 px-1 mb-2">
+                        <span className="hidden sm:inline-block shrink-0 w-[58px] text-[10px] font-bold uppercase tracking-wider text-white/40">Playoffs</span>
                         {pchip('playoffs', `Still alive · ${alive}`, 'text-banana')}
                         {fin > 0 && pchip('finals', `Finals · ${fin}`, 'text-banana')}
                         {hofN > 0 && pchip('hof', `HOF · ${hofN}`, 'text-hof')}
                         {out > 0 && pchip('out', `Eliminated · ${out}`, 'text-white/45')}
+                        {moneyTeams > 0 && pchip('money', `Prize money · ${moneyTeams}`, 'text-banana')}
                       </div>
                       </>
                     );
@@ -714,27 +717,28 @@ export default function StandingsPage() {
                       <button
                         key={key}
                         onClick={() => setRankFilter((cur) => (cur === key ? 'all' : key))}
-                        className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border transition-all ${
+                        className={`whitespace-nowrap py-1.5 rounded-[10px] font-semibold border transition-all ${playoffs.ready && typeof key === 'number' ? 'px-1 text-[11px] text-center sm:px-3 sm:text-[12px]' : 'shrink-0 px-3 text-[12px]'} ${
                           rankFilter === key ? `bg-white/10 border-white/20 ${tone}` : always ? `bg-white/[0.03] border-white/[0.06] ${tone} hover:bg-white/[0.06]` : 'bg-white/[0.03] border-white/[0.06] text-white/45 hover:text-white/70'
                         }`}
                       >
                         {label}
                       </button>
                     );
-                    if (placed + top5 === 0 && !mergedLeagues.some((l) => moneyOn(l) > 0)) return null; // nothing to show yet
+                    const moneyHere = playoffs.ready ? 0 : mergedLeagues.filter((l) => moneyOn(l) > 0).length; // in the playoffs the Prize money count lives in the row above
+                    if (placed + (playoffs.ready ? 0 : top5) + moneyHere === 0) return null; // nothing to show yet
                     return (
-                      <div className="flex items-center gap-2 px-1 overflow-x-auto scrollbar-hide sm:flex-wrap sm:overflow-visible mb-3">
-                        {playoffs.ready && placed > 0 && <span className="shrink-0 w-[58px] text-[10px] font-bold uppercase tracking-wider text-white/40">Pod place</span>}
+                      <div className={playoffs.ready ? "grid grid-cols-5 gap-1.5 px-1 mb-3 sm:flex sm:flex-wrap sm:items-center sm:gap-2" : "flex flex-wrap items-center gap-2 px-1 mb-3"}>
+                        {playoffs.ready && placed > 0 && <span className="hidden sm:inline-block shrink-0 w-[58px] text-[10px] font-bold uppercase tracking-wider text-white/40">Pod place</span>}
                         {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (byPlace.get(n) ?? 0) > 0 && (
                           <React.Fragment key={n}>
                             {/* a thin green mark where the top 2 end */}
-                            {playoffs.ready && n >= 3 && !Array.from({ length: n - 3 }, (_, k) => k + 3).some((m) => (byPlace.get(m) ?? 0) > 0) && ((byPlace.get(1) ?? 0) + (byPlace.get(2) ?? 0) > 0) && <span className="shrink-0 w-px h-5 bg-green-400/50" aria-hidden="true" />}
+                            {playoffs.ready && n >= 3 && !Array.from({ length: n - 3 }, (_, k) => k + 3).some((m) => (byPlace.get(m) ?? 0) > 0) && ((byPlace.get(1) ?? 0) + (byPlace.get(2) ?? 0) > 0) && <span className="hidden sm:block shrink-0 w-px h-5 bg-green-400/50" aria-hidden="true" />}
                             {chip(n, playoffs.ready ? `${ordinal(n)} · ${byPlace.get(n)}` : `${ordinal(n)} in league · ${byPlace.get(n)}`, placeTone(n), n <= 2)}
                           </React.Fragment>
                         ))}
                         {!playoffs.ready && top5 > 0 && chip('top5', `Top 5 overall this week · ${top5}`, 'text-banana')}
                         {/* Was a static "$X on your cards" total; now a count you can tap to see just those teams (Boris 2026-12-18). */}
-                        {(() => { const n = mergedLeagues.filter((l) => moneyOn(l) > 0).length; return n > 0 ? chip('money', `Prize money · ${n}`, 'text-banana', true) : null; })()}
+                        {moneyHere > 0 && chip('money', `Prize money · ${moneyHere}`, 'text-banana', true)}
                       </div>
                     );
                   })()}
