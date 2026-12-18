@@ -406,6 +406,48 @@ export default function StandingsPage() {
     return filteredLeagues.slice(start, start + TEAMS_PER_PAGE);
   }, [filteredLeagues, teamsPage]);
 
+  // Playoffs grouping (Boris 2026-12-18): slim headings where the live pod place changes — "1st in pod · 30",
+  // "2nd in pod · 34", a green "Top 2 advance" line, "3rd in pod · 22" … then Finals and Eliminated. Only in the
+  // default best-place order with no single-place filter; teams are already sorted this way, so it's labels only.
+  const groupOf = React.useCallback((l: League): string => {
+    const k = playoffFor(l);
+    if (k?.kind === 'pod') return k.podStarted && k.podRank ? `p${k.podRank}` : 'alive';
+    if (k?.kind === 'finals') return 'finals';
+    return 'out';
+  }, [playoffFor]);
+  const groupsOn = playoffs.ready && sortOrder === 'rank' && typeof rankFilter !== 'number' && rankFilter !== 'top5';
+  const groupCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    if (groupsOn) for (const l of filteredLeagues) { const g = groupOf(l); m.set(g, (m.get(g) ?? 0) + 1); }
+    return m;
+  }, [groupsOn, filteredLeagues, groupOf]);
+  // prev = the team before this one in the WHOLE list (not just this page); the heading repeats at the top of each page.
+  const groupHead = (l: League, prev: League | null, firstOnPage: boolean): React.ReactNode => {
+    if (!groupsOn) return null;
+    const g = groupOf(l); const pg = prev ? groupOf(prev) : null;
+    if (g === pg && !firstOnPage) return null;
+    const place = g.startsWith('p') ? Number(g.slice(1)) : 0;
+    const prevPlace = pg && pg.startsWith('p') ? Number(pg.slice(1)) : 0;
+    const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+    const label = place ? `${ord(place)} in pod` : g === 'alive' ? 'Still alive' : g === 'finals' ? 'In the Finals' : 'Eliminated';
+    const tone = place === 1 ? 'text-banana' : place === 2 ? 'text-green-400' : g === 'finals' ? 'text-banana' : g === 'out' ? 'text-white/40' : 'text-white/70';
+    // The cut sits above the first group outside the top 2 (also at the top of a later page that starts below it).
+    // Drawn once: where the list crosses from the top 2 to 3rd-or-lower (or at the very top if none of their teams are in a top 2).
+    const cut = place >= 3 && g !== pg && (pg === null || prevPlace === 1 || prevPlace === 2);
+    return (
+      <div className="col-span-full">
+        {cut && (
+          <div className="flex items-center gap-3 mb-3" aria-hidden="true">
+            <span className="h-px flex-1 bg-green-400/40" />
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-green-400/80">Top 2 advance</span>
+            <span className="h-px flex-1 bg-green-400/40" />
+          </div>
+        )}
+        <p className={`px-1 text-[11px] font-bold uppercase tracking-wider ${tone}`}>{label}<span className="text-white/35 font-semibold"> · {groupCounts.get(g) ?? 0}</span>{place >= 1 && place <= 2 ? <span className="text-white/35 font-semibold normal-case tracking-normal"> · advancing</span> : null}</p>
+      </div>
+    );
+  };
+
   // Reset page when search or filter changes
   React.useEffect(() => { setTeamsPage(0); }, [teamSearch, typeFilter, rankFilter, leagueQuery, teamQuery]);
 
@@ -690,8 +732,9 @@ export default function StandingsPage() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-5">
                     {paginatedLeagues.map((league, i) => (
+                      <React.Fragment key={league.id}>
+                      {groupHead(league, filteredLeagues[teamsPage * TEAMS_PER_PAGE + i - 1] ?? null, i === 0)}
                       <TeamCard
-                        key={league.id}
                         league={league}
                         onOpenModal={handleOpenModal}
                         index={i}
@@ -714,6 +757,7 @@ export default function StandingsPage() {
                         onListed={(tokenId, orderHash, price) => { patchMyNftListing(tokenId, { orderHash, price }); setTimeout(() => refetchMyNfts(), 12000); }}
                         onCancelled={(tokenId) => { patchMyNftListing(tokenId, null); setTimeout(() => refetchMyNfts(), 12000); }}
                       />
+                      </React.Fragment>
                     ))}
                   </div>
                   {/* Pagination */}
