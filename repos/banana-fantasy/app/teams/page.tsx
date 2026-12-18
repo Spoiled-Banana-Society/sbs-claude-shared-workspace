@@ -71,7 +71,7 @@ export default function StandingsPage() {
 
   // Marketplace NFTs/listings for the logged-in user, mapped by leagueId so each
   // team card can offer inline List / Cancel with price + time-left.
-  const { data: myNfts, refetch: refetchMyNfts, patchListing: patchMyNftListing } = useMyNfts(user?.walletAddress ?? null);
+  const { data: myNfts, isLoading: myNftsLoading, refetch: refetchMyNfts, patchListing: patchMyNftListing } = useMyNfts(user?.walletAddress ?? null);
   // Keyed by TOKEN, not league: a user can own two teams in one league (their
   // drafted team + one bought on the marketplace — vertig0 in #1084, 2026-09-08).
   // Keying by league collapsed both onto one row and painted the bought token
@@ -197,7 +197,7 @@ export default function StandingsPage() {
 
   // Playoffs (2026-12-15): which of this owner's teams advanced. `playoffs.ready` stays false until the server
   // confirms playoffs exist and the list loaded, so a slow/failed load can never show a live team as eliminated.
-  const playoffs = usePlayoffEntries(user?.walletAddress, heldTokenIds);
+  const playoffs = usePlayoffEntries(user?.walletAddress, heldTokenIds, !myNftsLoading);
   const playoffFor = React.useCallback((l: League) => {
     if (!playoffs.ready) return undefined;
     const e = playoffs.find(nftByLeague.get(l.id)?.tokenId ?? l.tokenId, l.id);
