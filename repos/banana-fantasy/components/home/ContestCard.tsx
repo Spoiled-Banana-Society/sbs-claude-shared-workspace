@@ -97,6 +97,23 @@ export function ContestCard({ contest, onEnter, onDetails }: ContestCardProps) {
         {!isDraftingOpen() ? (
           /* Drafting closed (Boris 2026-09-10): the card's CTA becomes
              Leaderboard → Teams in leaderboard view (all leagues, live scoring). */
+          user ? (
+            /* Signed in (Boris 2026-12-18): their own teams are the main thing — My Teams solid, Leaderboard beside it. */
+            <div className="flex justify-center gap-3 mt-6 sm:mt-10 w-full max-w-[520px] mx-auto">
+              <Link
+                href="/teams"
+                className="flex-1 px-3 py-3 text-base sm:py-4 sm:text-xl font-bold rounded-full border-2 border-banana bg-banana text-black transition-all duration-200 hover:brightness-110 hover:scale-105 text-center whitespace-nowrap"
+              >
+                My Teams
+              </Link>
+              <Link
+                href="/teams?view=leaderboard"
+                className="flex-1 px-3 py-3 text-base sm:py-4 sm:text-xl font-bold rounded-full border-2 border-banana/60 bg-banana/[0.07] text-banana transition-all duration-200 hover:bg-banana/15 hover:scale-105 text-center whitespace-nowrap"
+              >
+                Leaderboard
+              </Link>
+            </div>
+          ) : (
           <div className="flex justify-center mt-6 sm:mt-10">
             <Link
               href="/teams?view=leaderboard"
@@ -105,6 +122,7 @@ export function ContestCard({ contest, onEnter, onDetails }: ContestCardProps) {
               Leaderboard
             </Link>
           </div>
+          )
         ) : draftBlocked ? (
           <p className="mt-6 sm:mt-10 text-center text-sm text-white/45">Drafting is disabled on this account.</p>
         ) : (
