@@ -77,11 +77,16 @@ export function ContestCard({ contest, onEnter, onDetails }: ContestCardProps) {
               <p className="text-2xl font-semibold text-white">{formatCurrency(contest.topPrize)}</p>
               <p className="text-xs text-white/50 uppercase tracking-wide">1st Place</p>
             </div>
-            <div className="w-px h-10 bg-white/10"></div>
-            <div className="text-center">
-              <p className="text-2xl font-semibold text-white">{formatCurrency(contest.entryFee)}</p>
-              <p className="text-xs text-white/50 uppercase tracking-wide">Entry</p>
-            </div>
+            {/* Entry fee only while drafting is open — once it's closed nobody can enter, so 1st Place sits centered alone (Boris 2026-12-18). */}
+            {isDraftingOpen() && (
+              <>
+                <div className="w-px h-10 bg-white/10"></div>
+                <div className="text-center">
+                  <p className="text-2xl font-semibold text-white">{formatCurrency(contest.entryFee)}</p>
+                  <p className="text-xs text-white/50 uppercase tracking-wide">Entry</p>
+                </div>
+              </>
+            )}
           </div>
         </div>
 
