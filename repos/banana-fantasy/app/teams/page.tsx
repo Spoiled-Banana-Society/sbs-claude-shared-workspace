@@ -236,7 +236,9 @@ export default function StandingsPage() {
   // Standing filter (2026-09-15, user ask: "how many of my teams are in 1st / 2nd"). Pure client-side — the
   // numbers are already on every league row, so this costs nothing.
   // 'all' | league place 1–10 | 'top5' (overall weekly top 5). Boris 2026-09-21: show every place they hold, not just 1st/2nd.
-  const [rankFilter, setRankFilter] = useState<'all' | 'top5' | 'playoffs' | 'finals' | 'hof' | 'out' | 'adv' | 'chase' | number>('all');
+  const [rankFilter, setRankFilter] = useState<'all' | 'top5' | 'playoffs' | 'finals' | 'hof' | 'out' | 'adv' | 'chase' | 'money' | number>('all');
+  // Prize money still sitting on a team's card (0 if none).
+  const moneyOn = React.useCallback((l: League) => (cardWinnings.byToken.get(nftByLeague.get(l.id)?.tokenId ?? l.tokenId ?? '') ?? cardWinnings.byDraft.get(String(l.id).split('::')[0]))?.onCard ?? 0, [cardWinnings.byToken, cardWinnings.byDraft, nftByLeague]);
   // Type filter persists in the URL (?type=jackpot) so a refresh / hard refresh
   // keeps you on the same tab instead of bouncing back to All.
   const [typeFilter, setTypeFilter] = useState<'all' | 'jackpot' | 'hof' | 'jackhof' | 'pro' | 'founder'>(() => {
@@ -300,6 +302,7 @@ export default function StandingsPage() {
     else if (rankFilter === 'finals') result = result.filter((l) => playoffFor(l)?.kind === 'finals');
     else if (rankFilter === 'hof') result = result.filter((l) => !!playoffFor(l)?.hofTrack);
     else if (rankFilter === 'out') result = result.filter((l) => playoffFor(l)?.kind === 'out');
+    else if (rankFilter === 'money') result = result.filter((l) => moneyOn(l) > 0);
     else if (rankFilter === 'adv') result = result.filter((l) => { const k = playoffFor(l); return k?.kind === 'pod' && k.podStarted && k.podAdvancing; });
     else if (rankFilter === 'chase') result = result.filter((l) => { const k = playoffFor(l); return k?.kind === 'pod' && k.podStarted && !k.podAdvancing; });
 
@@ -397,7 +400,7 @@ export default function StandingsPage() {
       return sortOrder === 'oldest' ? idNumA - idNumB : idNumB - idNumA;
     });
     return result;
-  }, [mergedLeagues, teamSearch, sortOrder, typeFilter, rankFilter, leagueQuery, teamQuery, nftByLeague, founderTeamIds, playoffs.ready, playoffFor]);
+  }, [mergedLeagues, teamSearch, sortOrder, typeFilter, rankFilter, leagueQuery, teamQuery, nftByLeague, founderTeamIds, playoffs.ready, playoffFor, moneyOn]);
 
   // Paginate
   const totalTeamPages = Math.ceil(filteredLeagues.length / TEAMS_PER_PAGE);
@@ -661,28 +664,36 @@ export default function StandingsPage() {
                       <button
                         key={key}
                         onClick={() => setRankFilter((cur) => (cur === key ? 'all' : key))}
-                        className={`px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border transition-all ${rankFilter === key ? `bg-white/10 border-white/20 ${tone}` : `bg-white/[0.03] border-white/[0.06] ${tone} hover:bg-white/[0.06]`}`}
+                        className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border transition-all ${rankFilter === key ? `bg-white/10 border-white/20 ${tone}` : `bg-white/[0.03] border-white/[0.06] ${tone} hover:bg-white/[0.06]`}`}
                       >
                         {label}
                       </button>
                     );
+                    // Phone: each row is ONE line that swipes sideways (never a wall of wrapped chips); desktop wraps normally.
+                    const hasPod = kinds.some((k) => k?.kind === 'pod');
                     return (
-                      <div className="flex flex-wrap items-center gap-2 px-1 mb-2">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-white/40 mr-1">Playoffs</span>
+                      <>
+                      {(hasPod || playoffs.kffl || hofN > 0) && (
+                        <div className="flex items-center gap-2 px-1 overflow-x-auto scrollbar-hide sm:flex-wrap sm:overflow-visible mb-2">
+                          {hasPod && (
+                            <button type="button" onClick={() => setMyPodsOpen(true)} className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-[10px] text-[12px] font-bold bg-banana text-black hover:bg-banana-dark transition-colors">My Pods ›</button>
+                          )}
+                          {hofN > 0 && (
+                            <button type="button" onClick={() => setHofOpen(true)} className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border bg-hof/10 border-hof/25 text-hof hover:bg-hof/20 transition-all">HOF standings ›</button>
+                          )}
+                          {playoffs.kffl && (
+                            <button type="button" onClick={() => setKfflOpen(true)} className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border bg-white/[0.03] border-white/[0.12] text-white/80 hover:bg-white/[0.06] transition-all">KFFL Playoffs ›</button>
+                          )}
+                        </div>
+                      )}
+                      <div className="flex items-center gap-2 px-1 overflow-x-auto scrollbar-hide sm:flex-wrap sm:overflow-visible mb-2">
+                        <span className="shrink-0 w-[58px] text-[10px] font-bold uppercase tracking-wider text-white/40">Playoffs</span>
                         {pchip('playoffs', `Still alive · ${alive}`, 'text-banana')}
-                        {fin > 0 && pchip('finals', `In the Finals · ${fin}`, 'text-banana')}
-                        {hofN > 0 && pchip('hof', `HOF playoffs · ${hofN}`, 'text-hof')}
+                        {fin > 0 && pchip('finals', `Finals · ${fin}`, 'text-banana')}
+                        {hofN > 0 && pchip('hof', `HOF · ${hofN}`, 'text-hof')}
                         {out > 0 && pchip('out', `Eliminated · ${out}`, 'text-white/45')}
-                        {kinds.some((k) => k?.kind === 'pod') && (
-                          <button type="button" onClick={() => setMyPodsOpen(true)} className="px-3 py-1.5 rounded-[10px] text-[12px] font-bold bg-banana text-black hover:bg-banana-dark transition-colors">My Pods ›</button>
-                        )}
-                        {playoffs.kffl && (
-                          <button type="button" onClick={() => setKfflOpen(true)} className="px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border bg-white/[0.03] border-white/[0.12] text-white/80 hover:bg-white/[0.06] transition-all">KFFL Playoffs ›</button>
-                        )}
-                        {hofN > 0 && (
-                          <button type="button" onClick={() => setHofOpen(true)} className="text-[12px] font-semibold text-hof underline underline-offset-2 hover:brightness-125">HOF standings</button>
-                        )}
                       </div>
+                      </>
                     );
                   })()}
                   {/* Standing summary — how many teams sit 1st…10th in their league, top-5 overall this week, money on cards. Chips filter. */}
@@ -703,21 +714,27 @@ export default function StandingsPage() {
                       <button
                         key={key}
                         onClick={() => setRankFilter((cur) => (cur === key ? 'all' : key))}
-                        className={`px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border transition-all ${
+                        className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border transition-all ${
                           rankFilter === key ? `bg-white/10 border-white/20 ${tone}` : always ? `bg-white/[0.03] border-white/[0.06] ${tone} hover:bg-white/[0.06]` : 'bg-white/[0.03] border-white/[0.06] text-white/45 hover:text-white/70'
                         }`}
                       >
                         {label}
                       </button>
                     );
-                    if (placed + top5 === 0 && cardWinnings.total <= 0) return null; // nothing to show yet
+                    if (placed + top5 === 0 && !mergedLeagues.some((l) => moneyOn(l) > 0)) return null; // nothing to show yet
                     return (
-                      <div className="flex flex-wrap items-center gap-2 px-1 mb-3">
-                        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (byPlace.get(n) ?? 0) > 0 && chip(n, playoffs.ready ? `${ordinal(n)} in pod · ${byPlace.get(n)}${n <= 2 ? ' · advancing' : ''}` : `${ordinal(n)} in league · ${byPlace.get(n)}`, placeTone(n), n <= 2))}
-                        {top5 > 0 && chip('top5', `Top 5 overall this week · ${top5}`, 'text-banana')}
-                        {cardWinnings.total > 0 && (
-                          <span className="ml-auto text-[12px] font-semibold text-banana">${cardWinnings.total.toFixed(2)} on your cards</span>
-                        )}
+                      <div className="flex items-center gap-2 px-1 overflow-x-auto scrollbar-hide sm:flex-wrap sm:overflow-visible mb-3">
+                        {playoffs.ready && placed > 0 && <span className="shrink-0 w-[58px] text-[10px] font-bold uppercase tracking-wider text-white/40">Pod place</span>}
+                        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (byPlace.get(n) ?? 0) > 0 && (
+                          <React.Fragment key={n}>
+                            {/* a thin green mark where the top 2 end */}
+                            {playoffs.ready && n >= 3 && !Array.from({ length: n - 3 }, (_, k) => k + 3).some((m) => (byPlace.get(m) ?? 0) > 0) && ((byPlace.get(1) ?? 0) + (byPlace.get(2) ?? 0) > 0) && <span className="shrink-0 w-px h-5 bg-green-400/50" aria-hidden="true" />}
+                            {chip(n, playoffs.ready ? `${ordinal(n)} · ${byPlace.get(n)}` : `${ordinal(n)} in league · ${byPlace.get(n)}`, placeTone(n), n <= 2)}
+                          </React.Fragment>
+                        ))}
+                        {!playoffs.ready && top5 > 0 && chip('top5', `Top 5 overall this week · ${top5}`, 'text-banana')}
+                        {/* Was a static "$X on your cards" total; now a count you can tap to see just those teams (Boris 2026-12-18). */}
+                        {(() => { const n = mergedLeagues.filter((l) => moneyOn(l) > 0).length; return n > 0 ? chip('money', `Prize money · ${n}`, 'text-banana', true) : null; })()}
                       </div>
                     );
                   })()}
