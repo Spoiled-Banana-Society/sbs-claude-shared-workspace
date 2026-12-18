@@ -23,7 +23,7 @@ import { MyPodsModal } from '@/components/standings/MyPodsModal';
 import { KfflModal } from '@/components/standings/KfflModal';
 import type { League, ContestType } from '@/types';
 import type { MarketplaceTeam } from '@/lib/opensea';
-import { currentWeekNumber, gameweekString } from '@/lib/season';
+import { currentWeekNumber, gameweekString, playoffRoundLabel } from '@/lib/season';
 
 type ViewMode = 'myteams' | 'leaderboard';
 
@@ -674,6 +674,8 @@ export default function StandingsPage() {
                     const hasPod = kinds.some((k) => k?.kind === 'pod');
                     return (
                       <>
+                      {/* Which round this is — one caption above everything (updates itself: Round 2 · Week 16, Finals · Week 17). */}
+                      <p className="px-1 mb-2 text-[11px] font-bold uppercase tracking-wider text-white/45">Playoffs<span className="text-white/30"> · </span><span className="text-banana">{playoffRoundLabel(currentWeekNumber())}</span><span className="text-white/30"> · </span>Week {currentWeekNumber()}</p>
                       {(hasPod || playoffs.kffl || hofN > 0) && (
                         <div className="flex flex-wrap items-center gap-2 px-1 mb-2">
                           {hasPod && (
@@ -689,7 +691,6 @@ export default function StandingsPage() {
                       )}
                       {/* Everything fits without sideways scrolling on a phone (Boris 2026-12-18): this row wraps; the pod places below are a 5-across grid = two lines for all ten. */}
                       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 px-1 mb-2">
-                        <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-white/40 sm:w-[58px]">Playoffs</span>
                         {pchip('playoffs', `Still alive · ${alive}`, 'text-banana')}
                         {fin > 0 && pchip('finals', `Finals · ${fin}`, 'text-banana')}
                         {hofN > 0 && pchip('hof', `HOF · ${hofN}`, 'text-hof')}

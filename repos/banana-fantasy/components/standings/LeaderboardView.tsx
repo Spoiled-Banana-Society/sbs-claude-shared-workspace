@@ -10,7 +10,7 @@ import { getTruncatedAccountName, bananaPlaceholderName } from '@/utils/helpers'
 import type { LeaderboardEntry } from '@/types';
 import { AvatarWithBadge } from '@/components/badges/AvatarWithBadge';
 import { HofTrackModal } from '@/components/standings/HofTrackModal';
-import { currentWeekNumber, gameweekString } from '@/lib/season';
+import { currentWeekNumber, gameweekString, playoffRoundLabel } from '@/lib/season';
 import { PlayoffPodModal } from '@/components/standings/PlayoffPodModal';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -230,7 +230,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
 
       {inPlayoffs && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-white/45">Week {queryWeek} playoff scores{queryWeek >= 17 ? ' · the Finals' : ' · top 2 in each pod advance to the next round'}</p>
+          <p className="text-xs text-white/45"><span className="font-semibold text-white/70">Playoffs · {playoffRoundLabel(queryWeek)} · Week {queryWeek}</span>{queryWeek >= 17 ? '' : ' · top 2 in each pod advance'}</p>
           {(onOpenMyPods || onOpenKffl) && (
             <div className="flex items-center gap-2 shrink-0">
               {onOpenKffl && <button type="button" onClick={onOpenKffl} className="px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border bg-white/[0.03] border-white/[0.12] text-white/80 hover:bg-white/[0.06] transition-all">KFFL Playoffs ›</button>}
@@ -252,7 +252,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
           Week 1 stays viewable after the Tuesday 3am PT rollover). */}
       {sectionWeeks.length > 1 && onGameweekChange && (
         <div className="flex flex-wrap items-center gap-2 mb-5">
-          <span className="text-[11px] uppercase tracking-wide text-white/30 font-semibold">Week</span>
+          <span className="text-[11px] uppercase tracking-wide text-white/30 font-semibold">{inPlayoffs ? 'Round' : 'Week'}</span>
           {sectionWeeks.map((gw) => {
             const n = gw.match(/(\d+)$/)?.[1] ?? gw;
             return (
@@ -263,7 +263,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
                   gw === queryGw ? 'bg-white/20 text-white ring-1 ring-white/30' : 'bg-white/[0.04] text-white/40 hover:text-white/60'
                 }`}
               >
-                {n}
+                {inPlayoffs ? (playoffRoundLabel(Number(n)) || n) : n}
               </button>
             );
           })}

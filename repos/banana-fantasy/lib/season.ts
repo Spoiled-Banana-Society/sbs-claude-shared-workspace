@@ -18,6 +18,11 @@ export function currentWeekNumber(now: number = Date.now()): number {
   return Math.min(REGULAR_SEASON_WEEKS, Math.max(1, wk));
 }
 
+/** Playoff round name for an NFL week: 15 → "Round 1", 16 → "Round 2", 17 → "Finals"; '' before the playoffs. */
+export function playoffRoundLabel(week: number): string {
+  return week === 15 ? 'Round 1' : week === 16 ? 'Round 2' : week >= 17 ? 'Finals' : '';
+}
+
 export function gameweekString(week: number, year: number = SEASON_YEAR): string {
   return `${year}REG-${String(week).padStart(2, '0')}`;
 }
