@@ -1,4 +1,5 @@
 import { rateLimit, RATE_LIMITS } from "@/lib/rateLimit";
+import { loadAlive } from '@/lib/playoffStandings';
 export const dynamic = "force-dynamic";
 import { json, jsonError, getSearchParam } from '@/lib/api/routeUtils';
 import { resolveHolders } from '@/lib/marketplace/holders';
@@ -33,23 +34,6 @@ type Row = LeaderboardEntry & {
   level: string;
 };
 
-// Alive playoff teams' leaderboard cards for a gameweek, memoized 4 min per server instance (the response is also
-// CDN-cached 5 min). One query for the alive ids + one batched read of those cards.
-const aliveMemo = new Map<string, { at: number; docs: FirebaseFirestore.DocumentSnapshot[] }>();
-async function aliveCards(db: FirebaseFirestore.Firestore, gameweek: string): Promise<FirebaseFirestore.DocumentSnapshot[]> {
-  const hit = aliveMemo.get(gameweek);
-  if (hit && Date.now() - hit.at < 4 * 60_000) return hit.docs;
-  const ids = (await db.collection('playoff_entries').where('alive', '==', true).select().get()).docs.map((d) => d.id);
-  const out: FirebaseFirestore.DocumentSnapshot[] = [];
-  for (let i = 0; i < ids.length; i += 300) {
-    const snaps = await db.getAll(...ids.slice(i, i + 300).map((id) => db.collection(`draftTokenLeaderboard/${gameweek}/cards`).doc(id)));
-    for (const sn of snaps) if (sn.exists) out.push(sn);
-  }
-  aliveMemo.set(gameweek, { at: Date.now(), docs: out });
-  if (aliveMemo.size > 6) aliveMemo.delete(aliveMemo.keys().next().value as string);
-  return out;
-}
-
 export async function GET(req: Request) {
   const rateLimited = rateLimit(req, RATE_LIMITS.general);
   if (rateLimited) return rateLimited;
@@ -76,7 +60,7 @@ export async function GET(req: Request) {
       // Playoffs section: load exactly the alive teams' cards (by id), rank in memory. Always the full alive field —
       // the old "deeper slice by score" approach returned too few teams once only ~4% of cards were alive (Week 16+).
       // Memoized per instance so level filters / different viewers / pages reuse one load.
-      const all = await aliveCards(db, gameweek);
+      const all = (await loadAlive(db, gameweek)).docs;
       const pool = level ? all.filter((d) => d.get('Level') === level) : all;
       const noWeek = orderField === 'ScoreWeek' && !pool.some((d) => Number(d.get('ScoreWeek') ?? 0) > 0);
       const f = noWeek ? 'ScoreSeason' : orderField;

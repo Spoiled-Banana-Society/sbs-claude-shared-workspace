@@ -203,7 +203,7 @@ export default function StandingsPage() {
     const e = playoffs.find(nftByLeague.get(l.id)?.tokenId ?? l.tokenId, l.id);
     if (!e || !e.alive || e.stage === 'out') return { kind: 'out' as const, hofTrack: !!e?.hofTrack && !!e?.alive };
     if (e.stage === 'finals') return { kind: 'finals' as const, hofTrack: e.hofTrack };
-    return { kind: 'pod' as const, pod: e.pod, round: e.round, hofTrack: e.hofTrack, cardId: e.cardId };
+    return { kind: 'pod' as const, pod: e.pod, round: e.round, hofTrack: e.hofTrack, cardId: e.cardId, podRank: e.podRank ?? null, podStarted: !!e.podStarted, podAdvancing: !!e.podAdvancing };
   }, [playoffs, nftByLeague]);
   const [podView, setPodView] = useState<{ round: number; pod: number; cardId?: string } | null>(null);
   const [hofOpen, setHofOpen] = useState(false);
@@ -236,7 +236,7 @@ export default function StandingsPage() {
   // Standing filter (2026-09-15, user ask: "how many of my teams are in 1st / 2nd"). Pure client-side — the
   // numbers are already on every league row, so this costs nothing.
   // 'all' | league place 1–10 | 'top5' (overall weekly top 5). Boris 2026-09-21: show every place they hold, not just 1st/2nd.
-  const [rankFilter, setRankFilter] = useState<'all' | 'top5' | 'playoffs' | 'finals' | 'hof' | 'out' | number>('all');
+  const [rankFilter, setRankFilter] = useState<'all' | 'top5' | 'playoffs' | 'finals' | 'hof' | 'out' | 'adv' | 'chase' | number>('all');
   // Type filter persists in the URL (?type=jackpot) so a refresh / hard refresh
   // keeps you on the same tab instead of bouncing back to All.
   const [typeFilter, setTypeFilter] = useState<'all' | 'jackpot' | 'hof' | 'jackhof' | 'pro' | 'founder'>(() => {
@@ -300,6 +300,8 @@ export default function StandingsPage() {
     else if (rankFilter === 'finals') result = result.filter((l) => playoffFor(l)?.kind === 'finals');
     else if (rankFilter === 'hof') result = result.filter((l) => !!playoffFor(l)?.hofTrack);
     else if (rankFilter === 'out') result = result.filter((l) => playoffFor(l)?.kind === 'out');
+    else if (rankFilter === 'adv') result = result.filter((l) => { const k = playoffFor(l); return k?.kind === 'pod' && k.podStarted && k.podAdvancing; });
+    else if (rankFilter === 'chase') result = result.filter((l) => { const k = playoffFor(l); return k?.kind === 'pod' && k.podStarted && !k.podAdvancing; });
 
     // League # query — partial match on the league's display number.
     const lq = leagueQuery.trim().replace(/^#/, '');
@@ -604,7 +606,9 @@ export default function StandingsPage() {
                     const fin = kinds.filter((k) => k?.kind === 'finals').length;
                     const hofN = kinds.filter((k) => k?.hofTrack).length;
                     const out = kinds.filter((k) => k?.kind === 'out').length;
-                    const pchip = (key: 'playoffs' | 'finals' | 'hof' | 'out', label: string, tone: string) => (
+                    const adv = kinds.filter((k) => k?.kind === 'pod' && k.podStarted && k.podAdvancing).length;
+                    const chase = kinds.filter((k) => k?.kind === 'pod' && k.podStarted && !k.podAdvancing).length;
+                    const pchip = (key: 'playoffs' | 'finals' | 'hof' | 'out' | 'adv' | 'chase', label: string, tone: string) => (
                       <button
                         key={key}
                         onClick={() => setRankFilter((cur) => (cur === key ? 'all' : key))}
@@ -617,6 +621,8 @@ export default function StandingsPage() {
                       <div className="flex flex-wrap items-center gap-2 px-1 mb-2">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-white/40 mr-1">Playoffs</span>
                         {pchip('playoffs', `Still alive · ${alive}`, 'text-banana')}
+                        {adv + chase > 0 && pchip('adv', `Advancing now · ${adv}`, 'text-green-400')}
+                        {adv + chase > 0 && pchip('chase', `Outside top 2 · ${chase}`, 'text-white/60')}
                         {fin > 0 && pchip('finals', `In the Finals · ${fin}`, 'text-banana')}
                         {hofN > 0 && pchip('hof', `HOF playoffs · ${hofN}`, 'text-hof')}
                         {out > 0 && pchip('out', `Eliminated · ${out}`, 'text-white/45')}
@@ -655,7 +661,8 @@ export default function StandingsPage() {
                     if (placed + top5 === 0 && cardWinnings.total <= 0) return null; // nothing to show yet
                     return (
                       <div className="flex flex-wrap items-center gap-2 px-1 mb-3">
-                        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (byPlace.get(n) ?? 0) > 0 && chip(n, `${ordinal(n)} in league · ${byPlace.get(n)}`, placeTone(n), n <= 2))}
+                        {/* League-place counts are the frozen regular-season finish — hidden once the playoffs are on (the Playoffs chips above are the live picture). */}
+                        {!playoffs.ready && Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (byPlace.get(n) ?? 0) > 0 && chip(n, `${ordinal(n)} in league · ${byPlace.get(n)}`, placeTone(n), n <= 2))}
                         {top5 > 0 && chip('top5', `Top 5 overall this week · ${top5}`, 'text-banana')}
                         {cardWinnings.total > 0 && (
                           <span className="ml-auto text-[12px] font-semibold text-banana">${cardWinnings.total.toFixed(2)} on your cards</span>

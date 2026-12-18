@@ -1,0 +1,86 @@
+/**
+ * Live pod standings for the current playoff round, shared by the Playoffs leaderboard and My Teams.
+ *
+ * The leaderboard already loads every alive team's scored card every few minutes; pod places are computed from that
+ * same load and saved as ONE small summary doc (`playoff_meta/standings-{gameweek}`), so My Teams can show
+ * "Pod 2nd of 10" by reading a single document instead of loading pods itself (Boris 2026-12-17).
+ * Ranking is identical to /api/playoffs/pod: this round's score, then the published slot-by-slot tiebreak, then seed.
+ */
+import type { Firestore, DocumentSnapshot } from 'firebase-admin/firestore';
+
+/** [round, pod, rank, score, advancing (1/0), pod started (1/0)] — compact on purpose (≈2,700 teams in one doc). */
+export type StandingTuple = [number, number, number, number, number, number];
+interface AliveLoad { at: number; docs: DocumentSnapshot[]; entries: Map<string, Record<string, unknown>> }
+
+const memo = new Map<string, AliveLoad>();
+const MEMO_MS = 4 * 60_000;
+
+const roundOf = (gameweek: string): number => { const w = Number(gameweek.match(/(\d+)$/)?.[1] ?? 0); return w === 15 ? 1 : w === 16 ? 2 : 0; };
+
+export function computeStandings(gameweek: string, docs: DocumentSnapshot[], entries: Map<string, Record<string, unknown>>): Record<string, StandingTuple> {
+  const round = roundOf(gameweek);
+  if (!round) return {};
+  const podKey = round === 2 ? 'r2Pod' : 'r1Pod'; const seedKey = round === 2 ? 'r2Seed' : 'r1Seed'; const stage = `round${round}`;
+  const pods = new Map<number, Array<{ id: string; score: number; slots: number[]; seed: number }>>();
+  for (const d of docs) {
+    const e = entries.get(d.id);
+    if (!e || e.stage !== stage) continue;
+    const pod = Number(e[podKey] ?? 0);
+    if (!pod) continue;
+    const x = (d.data() ?? {}) as { ScoreWeek?: number; Roster?: Record<string, Array<{ ScoreWeek?: number }>> };
+    const slots: number[] = [];
+    for (const pos of ['QB', 'RB', 'WR', 'TE', 'DST']) for (const pl of x.Roster?.[pos] ?? []) slots.push(Number(pl?.ScoreWeek ?? 0));
+    slots.sort((a, b) => b - a);
+    const row = { id: d.id, score: Math.round(Number(x.ScoreWeek ?? 0) * 100) / 100, slots, seed: Number(e[seedKey] ?? 0) };
+    const arr = pods.get(pod); if (arr) arr.push(row); else pods.set(pod, [row]);
+  }
+  const out: Record<string, StandingTuple> = {};
+  pods.forEach((rows, pod) => {
+    rows.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      for (let i = 0; i < Math.max(a.slots.length, b.slots.length); i++) { const d = (b.slots[i] ?? 0) - (a.slots[i] ?? 0); if (d) return d; }
+      return a.seed - b.seed;
+    });
+    const started = rows.some((r) => r.score > 0) ? 1 : 0;
+    rows.forEach((r, i) => { out[r.id] = [round, pod, i + 1, r.score, started && i < 2 ? 1 : 0, started]; });
+  });
+  return out;
+}
+
+/** Alive teams' scored cards + their playoff entries for a gameweek. Memoized 4 min per instance; saves the standings summary on each fresh load. */
+export async function loadAlive(db: Firestore, gameweek: string): Promise<AliveLoad> {
+  const hit = memo.get(gameweek);
+  if (hit && Date.now() - hit.at < MEMO_MS) return hit;
+  const ents = await db.collection('playoff_entries').where('alive', '==', true).select('stage', 'r1Pod', 'r2Pod', 'r1Seed', 'r2Seed').get();
+  const entries = new Map<string, Record<string, unknown>>(ents.docs.map((d) => [d.id, d.data() as Record<string, unknown>]));
+  const ids = ents.docs.map((d) => d.id);
+  const docs: DocumentSnapshot[] = [];
+  for (let i = 0; i < ids.length; i += 300) {
+    const snaps = await db.getAll(...ids.slice(i, i + 300).map((id) => db.collection(`draftTokenLeaderboard/${gameweek}/cards`).doc(id)));
+    for (const sn of snaps) if (sn.exists) docs.push(sn);
+  }
+  const load: AliveLoad = { at: Date.now(), docs, entries };
+  memo.set(gameweek, load);
+  if (memo.size > 6) memo.delete(memo.keys().next().value as string);
+  try {
+    const teams = computeStandings(gameweek, docs, entries);
+    if (Object.keys(teams).length) await db.doc(`playoff_meta/standings-${gameweek}`).set({ gameweek, updatedAt: new Date().toISOString(), teams });
+  } catch { /* summary is a convenience; the leaderboard itself never depends on it */ }
+  return load;
+}
+
+const toMs = (v: unknown): number => { if (!v) return 0; const d = (v as { toDate?: () => Date }).toDate ? (v as { toDate: () => Date }).toDate() : new Date(String(v)); const t = d.getTime(); return Number.isFinite(t) ? t : 0; };
+
+/**
+ * The saved pod standings for a gameweek ({} outside rounds 1–2). Normally ONE doc read. If the scorer has written newer
+ * scores than the summary (and nobody has loaded the leaderboard since), it refreshes the summary itself.
+ */
+export async function readStandings(db: Firestore, gameweek: string): Promise<Record<string, StandingTuple>> {
+  if (!roundOf(gameweek)) return {};
+  const [sum, stats] = await Promise.all([db.doc(`playoff_meta/standings-${gameweek}`).get(), db.doc(`stats/${gameweek}`).get()]);
+  const saved = sum.data() as { updatedAt?: unknown; teams?: Record<string, StandingTuple> } | undefined;
+  const savedAt = toMs(saved?.updatedAt); const scoredAt = toMs((stats.data() as { updatedAt?: unknown } | undefined)?.updatedAt);
+  const fresh = !!saved?.teams && (savedAt >= scoredAt || Date.now() - savedAt < 3 * 60_000);
+  if (fresh) return saved!.teams!;
+  try { const a = await loadAlive(db, gameweek); return computeStandings(gameweek, a.docs, a.entries); } catch { return saved?.teams ?? {}; }
+}

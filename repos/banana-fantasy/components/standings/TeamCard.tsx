@@ -34,7 +34,7 @@ interface TeamCardProps {
   /** Move this card's winnings into the owner's Winnings balance. */
   onTransferWinnings?: (league: League) => void | Promise<void>;
   /** Playoff status (2026-12-15). undefined = playoffs not loaded/started → render exactly as before. */
-  playoff?: { kind: 'finals' | 'pod' | 'out'; pod?: number | null; round?: number; hofTrack?: boolean } | null;
+  playoff?: { kind: 'finals' | 'pod' | 'out'; pod?: number | null; round?: number; hofTrack?: boolean; podRank?: number | null; podStarted?: boolean; podAdvancing?: boolean } | null;
   onOpenPod?: () => void;
 }
 
@@ -248,17 +248,27 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
           card art above is never touched. */}
       {inSeason && (
         <div className="mx-4 mt-2 grid grid-cols-4 gap-1 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2 py-2">
-          <SeasonStat
-            label="League"
-            value={league.leagueRank > 0 ? ordinal(league.leagueRank) : '—'}
-            sub={league.leagueRank > 0 ? 'of 10' : undefined}
-            tone={league.leagueRank === 1 ? 'first' : league.leagueRank === 2 ? 'second' : 'plain'}
-          />
+          {/* Alive in a pod → this week's place in the pod (the league finish is frozen once the playoffs start). */}
+          {playoff?.kind === 'pod' ? (
+            <SeasonStat
+              label="Pod"
+              value={playoff.podStarted && playoff.podRank ? ordinal(playoff.podRank) : '—'}
+              sub={playoff.podStarted && playoff.podRank ? 'of 10' : undefined}
+              tone={playoff.podStarted && playoff.podAdvancing ? 'second' : 'plain'}
+            />
+          ) : (
+            <SeasonStat
+              label="League"
+              value={league.leagueRank > 0 ? ordinal(league.leagueRank) : '—'}
+              sub={league.leagueRank > 0 ? 'of 10' : undefined}
+              tone={league.leagueRank === 1 ? 'first' : league.leagueRank === 2 ? 'second' : 'plain'}
+            />
+          )}
           <SeasonStat
             label="Wk Rank"
             value={league.weeklyRank > 0 ? `#${league.weeklyRank}` : '—'}
-            sub={league.weeklyRank > 0 && league.weeklyRank <= 5 ? 'top 5 · prize' : undefined}
-            tone={league.weeklyRank > 0 && league.weeklyRank <= 5 ? 'first' : 'plain'}
+            sub={!playoff && league.weeklyRank > 0 && league.weeklyRank <= 5 ? 'top 5 · prize' : undefined}
+            tone={!playoff && league.weeklyRank > 0 && league.weeklyRank <= 5 ? 'first' : 'plain'}
           />
           <SeasonStat label="Wk Pts" value={hasScores ? league.weeklyScore.toFixed(1) : '—'} />
           <SeasonStat label="Season" value={hasScores ? league.seasonScore.toFixed(1) : '—'} tone="strong" />

@@ -7,6 +7,8 @@ import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
 import { getSearchParam, json } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
 import { isWalletAdmin } from '@/lib/adminAllowlist';
+import { readStandings } from '@/lib/playoffStandings';
+import { currentGameweek } from '@/lib/season';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +24,12 @@ export interface PlayoffEntry {
   via: string;
   pod: number | null;
   round: number;
+  /** Live place in this round's pod (1–10); null before the round or outside a pod. */
+  podRank?: number | null;
+  podScore?: number | null;
+  podAdvancing?: boolean;
+  /** False until any team in the pod has scored this round. */
+  podStarted?: boolean;
 }
 
 export async function GET(req: Request) {
@@ -42,6 +50,13 @@ export async function GET(req: Request) {
       stage, alive: x.alive !== false, finalsDirect: !!x.finalsDirect, hofTrack: !!x.hofTrack, via: String(x.via ?? ''), pod, round,
     };
   });
+  // Live pod places from the shared standings summary (one doc read; see lib/playoffStandings).
+  if (meta.exists && entries.length) {
+    try {
+      const st = await readStandings(db, currentGameweek());
+      for (const e of entries) { const t = st[e.cardId]; if (t && e.alive && e.pod === t[1] && e.round === t[0]) { e.podRank = t[2]; e.podScore = t[3]; e.podAdvancing = t[4] === 1; e.podStarted = t[5] === 1; } }
+    } catch { /* places are optional */ }
+  }
   // KFFL private board: only tells the page whether to show the button; the board itself is auth-gated.
   const kfflMembers = ((meta.data() as { kffl?: { members?: string[] } } | undefined)?.kffl?.members ?? []).map((m) => m.toLowerCase());
   return json({ live: meta.exists, entries, kffl: kfflMembers.includes(wallet) || isWalletAdmin(wallet) }, { status: 200, headers });
