@@ -18,7 +18,17 @@ import { isDraftingOpen } from '@/lib/draftTypes';
 
 export function ContestCard({ contest, onEnter, onDetails }: ContestCardProps) {
   // Admin drafting block: no Enter/Buy CTA at all for this account.
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
+  // Sign-in takes a moment to load after a refresh. Remember whether this browser was signed in last time and show the
+  // signed-in buttons straight away, so My Teams doesn't pop in a few seconds late (Boris 2026-12-18). Read in a layout
+  // effect: before the first paint, and safe for server rendering.
+  const [wasSignedIn, setWasSignedIn] = React.useState(false);
+  React.useLayoutEffect(() => { try { setWasSignedIn(window.localStorage.getItem('sbs:signed-in') === '1'); } catch { /* private mode */ } }, []);
+  React.useEffect(() => {
+    if (authLoading) return; // only record a settled answer
+    try { if (user) window.localStorage.setItem('sbs:signed-in', '1'); else window.localStorage.removeItem('sbs:signed-in'); } catch { /* private mode */ }
+  }, [user, authLoading]);
+  const showSignedIn = !!user || (authLoading && wasSignedIn);
   const draftBlocked = user?.draftBlocked === true;
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -97,7 +107,7 @@ export function ContestCard({ contest, onEnter, onDetails }: ContestCardProps) {
         {!isDraftingOpen() ? (
           /* Drafting closed (Boris 2026-09-10): the card's CTA becomes
              Leaderboard → Teams in leaderboard view (all leagues, live scoring). */
-          user ? (
+          showSignedIn ? (
             /* Signed in (Boris 2026-12-18): their own teams are the main thing — My Teams solid, Leaderboard beside it. */
             <div className="flex justify-center gap-3 mt-6 sm:mt-10 w-full max-w-[520px] mx-auto">
               <Link
