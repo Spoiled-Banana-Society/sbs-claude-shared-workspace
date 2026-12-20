@@ -33,6 +33,8 @@ interface LeaderboardViewProps {
   onOpenMyPods?: () => void;
   /** Set only for KFFL members (and admins): shows the private KFFL Playoffs board button in the Playoffs section. */
   onOpenKffl?: () => void;
+  /** The signed-in viewer's top-scoring team this playoff round and its rank among all alive teams (the board lists only the top 200). */
+  myBest?: { rank: number; of: number; score: number; leagueName: string } | null;
 }
 
 /** League fields off a global-leaderboard row (the /api/leaderboard route adds them). */
@@ -68,7 +70,7 @@ const filterPills: { id: LevelFilter; label: string; color: string }[] = [
 
 const PAGE_SIZE = 20;
 
-export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpenLeagueDetail, onOpenMyPods, onOpenKffl }: LeaderboardViewProps) {
+export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpenLeagueDetail, onOpenMyPods, onOpenKffl, myBest }: LeaderboardViewProps) {
   const [level, setLevel] = useState<LevelFilter>('all');
   // Weekly is the default view (Boris 2026-09-21): the week's race is what people check in-season; Season is the right tab.
   const [sortFieldState, setSortField] = useState<SortField>('WeekScore');
@@ -231,6 +233,15 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
 
       {inPlayoffs && onOpenMyPods && (
         <div className="mb-3"><MyPodsBanner onClick={onOpenMyPods} detail="All your pods in one place, closest to the cut first" /></div>
+      )}
+      {/* Where you stand (Boris 2026-12-20): most people aren't in the listed top 200, so say their best team's place outright. Current round only. */}
+      {inPlayoffs && myBest && queryWeek === currentWeekNumber() && (
+        <p className="mb-3 px-1 text-sm text-white/70">
+          Your best team: <span className="font-bold text-banana">{myBest.rank.toLocaleString()}{(() => { const n = myBest.rank % 100; const d = n % 10; return n >= 11 && n <= 13 ? 'th' : d === 1 ? 'st' : d === 2 ? 'nd' : d === 3 ? 'rd' : 'th'; })()}</span>
+          <span className="text-white/45"> of {myBest.of.toLocaleString()}</span>
+          <span className="text-white/30"> · </span><span className="tabular-nums text-white/80">{formatScore(myBest.score)}</span>
+          {myBest.leagueName ? <><span className="text-white/30"> · </span><span className="text-white/55">{myBest.leagueName}</span></> : null}
+        </p>
       )}
       {inPlayoffs && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">

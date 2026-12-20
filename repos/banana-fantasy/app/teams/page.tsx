@@ -866,6 +866,7 @@ export default function StandingsPage() {
           onGameweekChange={setGameweek}
           onOpenLeagueDetail={handleOpenLeagueFromLookup}
           onOpenKffl={playoffs.kffl ? () => setKfflOpen(true) : undefined}
+          myBest={playoffs.ready ? playoffs.best : null}
           onOpenMyPods={playoffs.ready && playoffs.entries.some((e) => e.alive && !!e.pod) ? () => setMyPodsOpen(true) : undefined}
         />
       )}

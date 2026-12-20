@@ -6,13 +6,16 @@ import { fetchJson } from '@/lib/appApiClient';
 import type { PlayoffEntry } from '@/app/api/playoffs/mine/route';
 import type { PlayoffPodRow } from '@/app/api/playoffs/pod/route';
 
-interface MineResponse { live: boolean; entries: PlayoffEntry[]; kffl?: boolean }
+export interface PlayoffBest { rank: number; of: number; score: number; leagueName: string }
+interface MineResponse { live: boolean; entries: PlayoffEntry[]; kffl?: boolean; best?: PlayoffBest | null }
 export interface PlayoffLookup {
   /** True only once the server confirmed playoffs exist AND this wallet's list loaded — never guess "eliminated" before that. */
   ready: boolean;
   /** Viewer owns a KFFL team (or is an admin) → show the private KFFL Playoffs board button. */
   kffl: boolean;
   entries: PlayoffEntry[];
+  /** The viewer's top-scoring team this round and its rank among all alive teams (null before scores or outside pod rounds). */
+  best: PlayoffBest | null;
   /** Find a team's playoff entry by its token / card id, falling back to its regular-season league. */
   find: (tokenOrCardId: string | undefined | null, leagueId: string | undefined | null) => PlayoffEntry | null;
 }
@@ -43,6 +46,7 @@ export function usePlayoffEntries(wallet: string | undefined | null, heldTokens?
       ready: !!data?.live,
       kffl: !!data?.kffl,
       entries,
+      best: data?.best ?? null,
       find: (id, leagueId) => {
         if (id && byId.has(String(id))) return byId.get(String(id)) ?? null;
         // No usable id on the row (unlinked promo seat): fall back to the league, only when unambiguous.

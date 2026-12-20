@@ -607,6 +607,40 @@ export default function ExposurePage() {
           return (
             <div className="grid gap-3 lg:grid-cols-2 min-[1800px]:grid-cols-3 items-start">
               <p className="col-span-full text-[11px] text-white/50 px-1">The number is how many of your {totalDrafts} alive teams have that player.{(playoffExposure.data?.fieldTeams ?? 0) > 0 ? ` "Field" is the share of all ${playoffExposure.data?.fieldTeams?.toLocaleString()} teams still alive that have him.` : ''}</p>
+              {/* Root for / against (Boris 2026-12-20): the comparison people were doing by hand — players you hold MORE than the
+                  field help you when they score; players the field holds more than you hurt. Games already final are left out. */}
+              {(() => {
+                const total = playoffExposure.data?.fieldTeams ?? 0;
+                if (!total || totalDrafts <= 0 || fieldAll.length === 0) return null;
+                const stateOf = new Map<string, string>();
+                for (const g of weekGames) for (const t of g.name.split(/\s*(?:@|vs\.?)\s*/i)) stateOf.set(gameTeam(t), g.state);
+                const mine = new Map(exposures.map((e) => [e.teamPosition, e.exposure]));
+                const rows = fieldAll.map(([key, n]) => { const [team, position] = key.split(' '); const f = Math.round((n / total) * 100); const m = mine.get(key) ?? 0; return { key, team, position, f, m, d: m - f, st: stateOf.get(gameTeam(team)) }; })
+                  .filter((r) => r.st && r.st !== 'post');
+                const forL = rows.filter((r) => r.d >= 3).sort((a, b) => b.d - a.d).slice(0, 5);
+                const agL = rows.filter((r) => r.d <= -3).sort((a, b) => a.d - b.d).slice(0, 5);
+                if (!forL.length && !agL.length) return null;
+                const list = (title: string, sub: string, tone: string, items: typeof rows) => (
+                  <div className="rounded-xl border border-white/[0.06] overflow-hidden">
+                    <div className="px-3 sm:px-4 py-2.5 bg-white/[0.03] border-b border-white/[0.06]">
+                      <p className={`text-sm font-bold ${tone}`}>{title}</p>
+                      <p className="text-[11px] text-white/45">{sub}</p>
+                    </div>
+                    {items.length === 0 ? <p className="px-3 sm:px-4 py-3 text-xs text-white/35">Nobody stands out right now.</p> : items.map((r) => (
+                      <div key={r.key} className="flex items-center justify-between gap-2 px-3 sm:px-4 py-1.5 border-b border-white/[0.03] last:border-0">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2 py-0.5 rounded" style={{ backgroundColor: posColor(r.position) + '25', color: posColor(r.position) }}>{r.position}<span>{r.team}</span></span>
+                        <span className="text-[12px] tabular-nums whitespace-nowrap"><span className="text-banana font-semibold">You {r.m}%</span><span className="text-white/30"> · </span><span className="text-white/70">Field {r.f}%</span></span>
+                      </div>
+                    ))}
+                  </div>
+                );
+                return (
+                  <div className="col-span-full grid gap-3 sm:grid-cols-2 mb-1">
+                    {list('Root for', 'You have more of these players than the field', 'text-green-400', forL)}
+                    {list('Root against', 'The field has more of these players than you', 'text-red-400', agL)}
+                  </div>
+                );
+              })()}
               {games.map((g) => {
                 const [away, home] = g.name.split(/\s*(?:@|vs\.?)\s*/i).map((t) => gameTeam(t));
                 const cols = [side(away), side(home)];

@@ -65,13 +65,20 @@ export async function GET(req: Request) {
     };
   });
   // Live pod places from the shared standings summary (one doc read; see lib/playoffStandings).
+  // best = this owner's top-scoring team this round and where it ranks among ALL alive teams (the leaderboard only lists the top 200).
+  let best: { rank: number; of: number; score: number; leagueName: string } | null = null;
   if (meta.exists && entries.length) {
     try {
       const st = await readStandings(db, currentGameweek());
       for (const e of entries) { const t = st[e.cardId]; if (t && e.alive && e.pod === t[1] && e.round === t[0]) { e.podRank = t[2]; e.podScore = t[3]; e.podAdvancing = t[4] === 1; e.podStarted = t[5] === 1; e.podLeft = typeof t[6] === 'number' && t[6] >= 0 ? t[6] : null; } }
+      const top = entries.filter((e) => e.podStarted && typeof e.podScore === 'number').sort((a, b) => (b.podScore ?? 0) - (a.podScore ?? 0))[0];
+      if (top && (top.podScore ?? 0) > 0) {
+        const all = Object.values(st);
+        best = { rank: 1 + all.filter((t) => t[3] > (top.podScore ?? 0)).length, of: all.length, score: top.podScore ?? 0, leagueName: top.leagueName };
+      }
     } catch { /* places are optional */ }
   }
   // KFFL private board: only tells the page whether to show the button; the board itself is auth-gated.
   const kfflMembers = ((meta.data() as { kffl?: { members?: string[] } } | undefined)?.kffl?.members ?? []).map((m) => m.toLowerCase());
-  return json({ live: meta.exists, entries, kffl: kfflMembers.includes(wallet) || isWalletAdmin(wallet) }, { status: 200, headers });
+  return json({ live: meta.exists, entries, best, kffl: kfflMembers.includes(wallet) || isWalletAdmin(wallet) }, { status: 200, headers });
 }
