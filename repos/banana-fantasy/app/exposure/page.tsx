@@ -358,7 +358,7 @@ export default function ExposurePage() {
   // ── Render ────────────────────────────────────────────────────────────
 
   return (
-    <div className="w-full min-h-screen px-4 sm:px-8 lg:px-12 py-8 max-w-5xl mx-auto">
+    <div className="w-full min-h-screen px-4 sm:px-8 lg:px-12 py-8">
 
       {/* ── Header ─────────────────────────────────────────────────────── */}
       <div className="flex flex-wrap items-start justify-between gap-3 mb-8">
@@ -605,8 +605,8 @@ export default function ExposurePage() {
           const POS = ['QB', 'RB1', 'RB2', 'WR1', 'WR2', 'TE', 'DST'];
           const side = (team: string) => exposures.filter((e) => gameTeam(e.team) === team && e.drafts > 0).sort((x, y) => y.drafts - x.drafts || POS.indexOf(x.position) - POS.indexOf(y.position));
           return (
-            <div className="space-y-3">
-              <p className="text-[11px] text-white/50 px-1">The number is how many of your {totalDrafts} alive teams have that player.{(playoffExposure.data?.fieldTeams ?? 0) > 0 ? ` "Field" is the share of all ${playoffExposure.data?.fieldTeams?.toLocaleString()} teams still alive that have him.` : ''}</p>
+            <div className="grid gap-3 lg:grid-cols-2 min-[1800px]:grid-cols-3 items-start">
+              <p className="col-span-full text-[11px] text-white/50 px-1">The number is how many of your {totalDrafts} alive teams have that player.{(playoffExposure.data?.fieldTeams ?? 0) > 0 ? ` "Field" is the share of all ${playoffExposure.data?.fieldTeams?.toLocaleString()} teams still alive that have him.` : ''}</p>
               {games.map((g) => {
                 const [away, home] = g.name.split(/\s*(?:@|vs\.?)\s*/i).map((t) => gameTeam(t));
                 const cols = [side(away), side(home)];

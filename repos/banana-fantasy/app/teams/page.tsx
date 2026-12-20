@@ -507,7 +507,7 @@ export default function StandingsPage() {
   }, [mergedLeagues, founderTeamIds, nftByLeague]);
 
   return (
-    <div className="w-full px-4 sm:px-8 lg:px-12 py-8 max-w-5xl mx-auto">
+    <div className="w-full px-4 sm:px-8 lg:px-12 py-8">
       <React.Suspense fallback={null}><ViewParamSync onView={setUrlView} /></React.Suspense>
       {/* Page header — pure My Teams for now. The Week selector + My Teams /
           Leaderboard toggle return when the season starts (scores exist). */}
@@ -631,7 +631,7 @@ export default function StandingsPage() {
               immediately instead of flashing the skeleton. And it never flips back
               to skeleton on a background revalidation (the old flicker). */}
           {mergedLeagues.length === 0 && (authLoading || !leaguesQuery.hasData) && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-5 mb-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 min-[1800px]:grid-cols-4 gap-4 sm:gap-5 mb-8">
               {Array.from({ length: 4 }).map((_, i) => (
                 <div key={i} className="rounded-2xl overflow-hidden border border-white/[0.06] bg-white/[0.02]">
                   <div className="aspect-[4/5] bg-white/[0.04] animate-pulse" />
@@ -764,7 +764,7 @@ export default function StandingsPage() {
                       {sortOrder === 'rank' ? (playoffs.ready ? 'Best pod place first' : 'Best league rank first') : sortOrder === 'weekly' ? 'Best weekly rank first' : sortOrder === 'oldest' ? 'Oldest first ↑' : 'Newest first ↓'}
                     </button>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 min-[1800px]:grid-cols-4 gap-4 sm:gap-5">
                     {paginatedLeagues.map((league, i) => (
                       <React.Fragment key={league.id}>
                       {groupHead(league, filteredLeagues[teamsPage * TEAMS_PER_PAGE + i - 1] ?? null, i === 0)}
