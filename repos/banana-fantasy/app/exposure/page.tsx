@@ -55,7 +55,10 @@ type SortField = 'exposure' | 'adp';
 
 // ─── Page ────────────────────────────────────────────────────────────────
 
-type PlayoffExposure = NonNullable<ReturnType<typeof useExposure>['data']> & { live?: boolean };
+type PlayoffExposure = NonNullable<ReturnType<typeof useExposure>['data']> & { live?: boolean; games?: Array<{ name: string; state: string; date: string }> };
+// Rosters say WAS, the week's game list says WSH (and a few other spellings).
+const GAME_TEAM_ALIAS: Record<string, string> = { WAS: 'WSH', JAC: 'JAX', LA: 'LAR', STL: 'LAR', SD: 'LAC', OAK: 'LV' };
+const gameTeam = (t: string) => { const u = String(t ?? '').trim().toUpperCase(); return GAME_TEAM_ALIAS[u] ?? u; };
 
 export default function ExposurePage() {
   const exposureQuery = useExposure();
@@ -72,7 +75,11 @@ export default function ExposurePage() {
   const playoffsLive = !!playoffExposure.data?.live;
   // During the playoffs the page opens on the teams still alive (Boris 2026-12-19) — that's what people came for; "All teams"
   // stays one tap away. Viewers with no alive teams keep the all-teams view.
+  // Playoff view layout: grouped by this week's games (default) or the full list by player.
+  const [layoutPick, setLayout] = useState<'game' | 'player' | null>(null);
   const scope: 'all' | 'playoffs' = scopePick ?? (playoffsLive && (playoffExposure.data?.totalDrafts ?? 0) > 0 ? 'playoffs' : 'all');
+  const weekGames = playoffExposure.data?.games ?? [];
+  const byGame = scope === 'playoffs' && weekGames.length > 0 && (layoutPick ?? 'game') === 'game';
   const userExposure = (scope === 'playoffs' && playoffExposure.data ? playoffExposure.data : exposureQuery.data) ?? { username: '', totalDrafts: 0, exposures: [] };
   const exposures = userExposure.exposures;
   const totalDrafts = userExposure.totalDrafts;
@@ -368,6 +375,15 @@ export default function ExposurePage() {
               ))}
             </div>
           )}
+          {scope === 'playoffs' && weekGames.length > 0 && (
+            <div className="mt-2 ml-0 sm:ml-2 inline-flex items-center gap-1 bg-white/[0.04] rounded-lg p-0.5">
+              {(['game', 'player'] as const).map((k) => (
+                <button key={k} type="button" onClick={() => setLayout(k)} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${(byGame ? 'game' : 'player') === k ? 'bg-white/15 text-white font-semibold' : 'text-white/50 hover:text-white/70'}`}>
+                  {k === 'game' ? 'By game' : 'By player'}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         {/* Back to Teams + Marketplace — mirrors the Teams-page header so the
             two views feel like one section. */}
@@ -571,8 +587,54 @@ export default function ExposurePage() {
           </div>
         </div>
 
+        {/* By game (playoffs): this week's games in kickoff order, your count for every player in each — "who am I rooting for
+            right now". Same numbers as the list; tap a player for the usual detail. */}
+        {byGame && (() => {
+          const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }); };
+          const order = (st: string) => (st === 'in' ? 0 : st === 'pre' ? 1 : 2);
+          const games = [...weekGames].sort((x, y) => order(x.state) - order(y.state) || String(x.date).localeCompare(String(y.date)));
+          const POS = ['QB', 'RB1', 'RB2', 'WR1', 'WR2', 'TE', 'DST'];
+          const side = (team: string) => exposures.filter((e) => gameTeam(e.team) === team && e.drafts > 0).sort((x, y) => y.drafts - x.drafts || POS.indexOf(x.position) - POS.indexOf(y.position));
+          return (
+            <div className="space-y-3">
+              {games.map((g) => {
+                const [away, home] = g.name.split(/\s*(?:@|vs\.?)\s*/i).map((t) => gameTeam(t));
+                const cols = [side(away), side(home)];
+                const mine = cols[0].length + cols[1].length;
+                return (
+                  <div key={g.name} className={`rounded-xl border border-white/[0.06] overflow-hidden ${g.state === 'post' ? 'opacity-60' : ''}`}>
+                    <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 bg-white/[0.03] border-b border-white/[0.06]">
+                      <p className="text-sm font-semibold text-white">{away} <span className="text-white/35 font-normal">@</span> {home}</p>
+                      <p className="text-[11px] text-white/45 whitespace-nowrap">
+                        {g.state === 'in' ? <span className="text-green-400 font-semibold">Live</span> : g.state === 'post' ? 'Final' : fmt(g.date)}
+                      </p>
+                    </div>
+                    {mine === 0 ? (
+                      <p className="px-3 sm:px-4 py-3 text-xs text-white/35">None of your alive teams have a player in this game.</p>
+                    ) : (
+                      <div className="grid grid-cols-2 divide-x divide-white/[0.05]">
+                        {cols.map((list, ci) => (
+                          <div key={ci} className="py-1">
+                            {list.length === 0 ? <p className="px-3 sm:px-4 py-2 text-xs text-white/30">—</p> : list.map((e) => (
+                              <button key={e.teamPosition} type="button" onClick={() => setSelectedExposure(e)} className="w-full flex items-center justify-between gap-2 px-3 sm:px-4 py-1.5 text-left hover:bg-white/[0.04] transition-colors">
+                                <span className="text-[13px] text-white/85">{e.teamPosition}</span>
+                                <span className="text-[13px] tabular-nums text-banana font-semibold whitespace-nowrap">{e.drafts}<span className="text-white/35 font-normal"> · {e.exposure}%</span></span>
+                              </button>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              <p className="text-[11px] text-white/35 px-1">The number is how many of your {totalDrafts} alive teams have that player.</p>
+            </div>
+          );
+        })()}
+
         {/* Table */}
-        {filteredExposures.length > 0 ? (
+        {byGame ? null : filteredExposures.length > 0 ? (
           <div className="rounded-xl border border-white/[0.06] overflow-hidden">
             {/* Header */}
             <div className="grid grid-cols-[100px_1fr_48px] sm:grid-cols-[36px_120px_1fr_56px_48px_56px_72px_40px] gap-1 px-3 sm:px-4 py-2.5 bg-white/[0.03] border-b border-white/[0.06] text-[10px] uppercase tracking-wider text-white/30 font-medium">

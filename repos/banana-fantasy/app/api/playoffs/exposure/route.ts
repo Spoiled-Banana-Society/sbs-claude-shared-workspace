@@ -6,6 +6,7 @@
 import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
 import { getSearchParam, json } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
+import { currentGameweek } from '@/lib/season';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,5 +64,11 @@ export async function GET(req: Request) {
     const [team, position] = teamPosition.split(' ');
     return { team, position, teamPosition, drafts: c.n, totalDrafts: teams, exposure: teams ? Math.round((c.n / teams) * 100) : 0, displayName: `${team}-${position}`, ...(c.adpN ? { adp: Math.round(c.adp / c.adpN) } : {}), ...(c.pickN ? { avgPick: Math.round((c.pick / c.pickN) * 10) / 10 } : {}) };
   }).sort((a, b) => b.drafts - a.drafts);
-  return json({ live: true, username: '', totalDrafts: teams, exposures }, { status: 200, headers });
+  // This week's games (name, state, kickoff) so the page can group exposure by game — "what do I root for tonight".
+  let games: Array<{ name: string; state: string; date: string }> = [];
+  try {
+    const st = (await db.doc(`stats/${currentGameweek()}`).get()).data() as { games?: Array<{ name?: string; state?: string; date?: string }> } | undefined;
+    games = (st?.games ?? []).map((g) => ({ name: String(g.name ?? ''), state: String(g.state ?? ''), date: String(g.date ?? '') })).filter((g) => g.name);
+  } catch { /* by-game view is optional */ }
+  return json({ live: true, username: '', totalDrafts: teams, exposures, games }, { status: 200, headers });
 }
