@@ -629,8 +629,8 @@ export default function ExposurePage() {
                               <button key={e.teamPosition} type="button" onClick={() => setSelectedExposure(e)} className="w-full flex items-center justify-between gap-2 px-3 sm:px-4 py-1.5 text-left hover:bg-white/[0.04] transition-colors">
                                 <span className="text-[13px] text-white/85">{e.teamPosition}</span>
                                 <span className="text-right leading-tight">
-                                  <span className="block text-[13px] tabular-nums text-banana font-semibold whitespace-nowrap">{e.drafts}<span className="text-white/35 font-normal"> · {e.exposure}%</span></span>
-                                  {typeof e.field === 'number' && <span className="block text-[11px] tabular-nums text-white/65 whitespace-nowrap">field {e.field}%</span>}
+                                  <span className="block text-[13px] tabular-nums text-banana font-semibold whitespace-nowrap">{e.drafts}<span className="text-white/75 font-medium"> · {e.exposure}%</span></span>
+                                  {typeof e.field === 'number' && <span className="block text-[11px] tabular-nums text-white/75 whitespace-nowrap">field {e.field}%</span>}
                                 </span>
                               </button>
                             ))}

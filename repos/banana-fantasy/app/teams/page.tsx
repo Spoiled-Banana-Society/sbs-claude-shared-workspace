@@ -24,6 +24,7 @@ import { MyPodsModal } from '@/components/standings/MyPodsModal';
 import { KfflModal } from '@/components/standings/KfflModal';
 import type { League, ContestType } from '@/types';
 import type { MarketplaceTeam } from '@/lib/opensea';
+import { MyPodsBanner } from '@/components/standings/MyPodsBanner';
 import { currentWeekNumber, gameweekString, playoffRoundLabel } from '@/lib/season';
 
 type ViewMode = 'myteams' | 'leaderboard';
@@ -438,16 +439,18 @@ export default function StandingsPage() {
     // The cut sits above the first group outside the top 2 (also at the top of a later page that starts below it).
     // Drawn once: where the list crosses from the top 2 to 3rd-or-lower (or at the very top if none of their teams are in a top 2).
     const cut = place >= 3 && g !== pg && (pg === null || prevPlace === 1 || prevPlace === 2);
+    // Desktop (Boris 2026-12-19): the per-place headings left one-card rows with empty space beside them in the
+    // two-column grid, so on wide screens the cards flow continuously (each card shows its place) and only the cut line stays.
     return (
-      <div className="col-span-full">
+      <div className={cut ? 'col-span-full' : 'col-span-full sm:hidden'}>
         {cut && (
-          <div className="flex items-center gap-3 mb-3" aria-hidden="true">
+          <div className="flex items-center gap-3 mb-3 sm:mb-0" aria-hidden="true">
             <span className="h-px flex-1 bg-green-400/40" />
             <span className="text-[10px] font-semibold uppercase tracking-wider text-green-400/80">Top 2 advance</span>
             <span className="h-px flex-1 bg-green-400/40" />
           </div>
         )}
-        <p className={`px-1 text-[11px] font-bold uppercase tracking-wider ${tone}`}>{label}<span className="text-white/35 font-semibold"> · {groupCounts.get(g) ?? 0}</span>{place >= 1 && place <= 2 ? <span className="text-white/35 font-semibold normal-case tracking-normal"> · advancing</span> : null}</p>
+        <p className={`sm:hidden px-1 text-[11px] font-bold uppercase tracking-wider ${tone}`}>{label}<span className="text-white/35 font-semibold"> · {groupCounts.get(g) ?? 0}</span>{place >= 1 && place <= 2 ? <span className="text-white/35 font-semibold normal-case tracking-normal"> · advancing</span> : null}</p>
       </div>
     );
   };
@@ -669,16 +672,21 @@ export default function StandingsPage() {
                       </button>
                     );
                     // Phone: each row is ONE line that swipes sideways (never a wall of wrapped chips); desktop wraps normally.
-                    const hasPod = kinds.some((k) => k?.kind === 'pod');
+                    const pods = kinds.filter((k) => k?.kind === 'pod');
+                    const hasPod = pods.length > 0; const podN = pods.length;
+                    const podStartedAny = pods.some((k) => k?.kind === 'pod' && k.podStarted);
+                    const podTop2 = pods.filter((k) => k?.kind === 'pod' && k.podAdvancing).length;
                     return (
                       <>
                       {/* Which round this is — one caption above everything (updates itself: Round 2 · Week 16, Finals · Week 17). */}
-                      <p className="px-1 mb-2 text-[11px] font-bold uppercase tracking-wider text-white/45">Playoffs<span className="text-white/30"> · </span><span className="text-banana">{playoffRoundLabel(currentWeekNumber())}</span><span className="text-white/30"> · </span>Week {currentWeekNumber()}</p>
-                      {(hasPod || playoffs.kffl || hofN > 0) && (
+                      {hasPod && (
+                        <div className="mb-3">
+                          <MyPodsBanner onClick={() => setMyPodsOpen(true)} detail={`${playoffRoundLabel(currentWeekNumber())} · Week ${currentWeekNumber()} · ${podN} alive${podStartedAny ? ` · ${podTop2} in the top 2 right now` : ''}`} />
+                        </div>
+                      )}
+                      <p className={`${hasPod ? 'hidden' : ''} px-1 mb-2 text-[11px] font-bold uppercase tracking-wider text-white/45`}>Playoffs<span className="text-white/30"> · </span><span className="text-banana">{playoffRoundLabel(currentWeekNumber())}</span><span className="text-white/30"> · </span>Week {currentWeekNumber()}</p>
+                      {(playoffs.kffl || hofN > 0) && (
                         <div className="flex flex-wrap items-center gap-2 px-1 mb-2">
-                          {hasPod && (
-                            <button type="button" onClick={() => setMyPodsOpen(true)} className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-[10px] text-[12px] font-bold bg-banana text-black hover:bg-banana-dark transition-colors">My Pods ›</button>
-                          )}
                           {hofN > 0 && (
                             <button type="button" onClick={() => setHofOpen(true)} className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border bg-hof/10 border-hof/25 text-hof hover:bg-hof/20 transition-all">HOF standings ›</button>
                           )}
@@ -694,6 +702,12 @@ export default function StandingsPage() {
                         {hofN > 0 && pchip('hof', `HOF · ${hofN}`, 'text-hof')}
                         {out > 0 && pchip('out', `Eliminated · ${out}`, 'text-white/45')}
                         {moneyTeams > 0 && pchip('money', `Prize money · ${moneyTeams}`, 'text-banana')}
+                        <button
+                          onClick={() => setSortOrder(prev => prev === 'rank' ? 'weekly' : prev === 'weekly' ? 'newest' : prev === 'newest' ? 'oldest' : 'rank')}
+                          className="ml-auto text-white/35 text-xs hover:text-white/60 transition-colors whitespace-nowrap"
+                        >
+                          {sortOrder === 'rank' ? 'Best pod place first' : sortOrder === 'weekly' ? 'Best weekly rank first' : sortOrder === 'oldest' ? 'Oldest first ↑' : 'Newest first ↓'}
+                        </button>
                       </div>
                       </>
                     );
@@ -742,7 +756,7 @@ export default function StandingsPage() {
                     );
                   })()}
                   {/* Sort toggle (the chip already shows the count) */}
-                  <div className="flex items-center justify-end px-1 mb-2">
+                  <div className={`${playoffs.ready ? 'hidden' : 'flex'} items-center justify-end px-1 mb-2`}>
                     <button
                       onClick={() => setSortOrder(prev => prev === 'rank' ? 'weekly' : prev === 'weekly' ? 'newest' : prev === 'newest' ? 'oldest' : (seasonUiLive() ? 'rank' : 'newest'))}
                       className="text-white/30 text-xs hover:text-white/60 transition-colors"

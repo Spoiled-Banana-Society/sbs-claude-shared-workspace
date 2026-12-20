@@ -1,5 +1,6 @@
 'use client';
 
+import { MyPodsBanner } from '@/components/standings/MyPodsBanner';
 import React, { useState, useMemo } from 'react';
 import { formatScore } from '@/lib/formatters';
 import { fetchJson } from '@/lib/appApiClient';
@@ -228,13 +229,15 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
         </div>
       </div>
 
+      {inPlayoffs && onOpenMyPods && (
+        <div className="mb-3"><MyPodsBanner onClick={onOpenMyPods} detail="All your pods in one place, closest to the cut first" /></div>
+      )}
       {inPlayoffs && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-white/45"><span className="font-semibold text-white/70">Playoffs · {playoffRoundLabel(queryWeek)} · Week {queryWeek}</span>{queryWeek >= 17 ? '' : ' · top 2 in each pod advance'}</p>
-          {(onOpenMyPods || onOpenKffl) && (
+          {onOpenKffl && (
             <div className="flex items-center gap-2 shrink-0">
               {onOpenKffl && <button type="button" onClick={onOpenKffl} className="px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border bg-white/[0.03] border-white/[0.12] text-white/80 hover:bg-white/[0.06] transition-all">KFFL Playoffs ›</button>}
-              {onOpenMyPods && <button type="button" onClick={onOpenMyPods} className="px-3 py-1.5 rounded-[10px] text-[12px] font-bold bg-banana text-black hover:bg-banana-dark transition-colors">My Pods ›</button>}
             </div>
           )}
         </div>
