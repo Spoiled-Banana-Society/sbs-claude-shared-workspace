@@ -1,4 +1,7 @@
 export interface ExposureEntry {
+  /** Playoffs only: % of ALL alive playoff teams (the field) holding this player, and how many. */
+  field?: number;
+  fieldCount?: number;
   team: string;
   position: string;
   teamPosition: string;

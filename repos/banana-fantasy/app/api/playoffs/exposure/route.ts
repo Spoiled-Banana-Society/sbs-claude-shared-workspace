@@ -7,6 +7,7 @@ import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
 import { getSearchParam, json } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
 import { currentGameweek } from '@/lib/season';
+import { readField } from '@/lib/playoffStandings';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,11 +65,17 @@ export async function GET(req: Request) {
     const [team, position] = teamPosition.split(' ');
     return { team, position, teamPosition, drafts: c.n, totalDrafts: teams, exposure: teams ? Math.round((c.n / teams) * 100) : 0, displayName: `${team}-${position}`, ...(c.adpN ? { adp: Math.round(c.adp / c.adpN) } : {}), ...(c.pickN ? { avgPick: Math.round((c.pick / c.pickN) * 10) / 10 } : {}) };
   }).sort((a, b) => b.drafts - a.drafts);
+  // Field ownership: share of ALL alive playoff teams holding each player (Discord ask 2026-12-19) — one saved summary.
+  let fieldTeams = 0;
+  try {
+    const f = await readField(db, currentGameweek());
+    if (f) { fieldTeams = f.teams; for (const e of exposures as Array<{ teamPosition: string; fieldCount?: number; field?: number }>) { const n = f.counts[e.teamPosition] ?? 0; e.fieldCount = n; e.field = Math.round((n / f.teams) * 100); } }
+  } catch { /* field share is optional */ }
   // This week's games (name, state, kickoff) so the page can group exposure by game — "what do I root for tonight".
   let games: Array<{ name: string; state: string; date: string }> = [];
   try {
     const st = (await db.doc(`stats/${currentGameweek()}`).get()).data() as { games?: Array<{ name?: string; state?: string; date?: string }> } | undefined;
     games = (st?.games ?? []).map((g) => ({ name: String(g.name ?? ''), state: String(g.state ?? ''), date: String(g.date ?? '') })).filter((g) => g.name);
   } catch { /* by-game view is optional */ }
-  return json({ live: true, username: '', totalDrafts: teams, exposures, games }, { status: 200, headers });
+  return json({ live: true, username: '', totalDrafts: teams, exposures, games, fieldTeams }, { status: 200, headers });
 }

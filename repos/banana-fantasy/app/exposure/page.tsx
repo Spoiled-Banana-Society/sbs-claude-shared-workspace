@@ -55,7 +55,7 @@ type SortField = 'exposure' | 'adp';
 
 // ─── Page ────────────────────────────────────────────────────────────────
 
-type PlayoffExposure = NonNullable<ReturnType<typeof useExposure>['data']> & { live?: boolean; games?: Array<{ name: string; state: string; date: string }> };
+type PlayoffExposure = NonNullable<ReturnType<typeof useExposure>['data']> & { live?: boolean; games?: Array<{ name: string; state: string; date: string }>; fieldTeams?: number };
 // Rosters say WAS, the week's game list says WSH (and a few other spellings).
 const GAME_TEAM_ALIAS: Record<string, string> = { WAS: 'WSH', JAC: 'JAX', LA: 'LAR', STL: 'LAR', SD: 'LAC', OAK: 'LV' };
 const gameTeam = (t: string) => { const u = String(t ?? '').trim().toUpperCase(); return GAME_TEAM_ALIAS[u] ?? u; };
@@ -618,7 +618,10 @@ export default function ExposurePage() {
                             {list.length === 0 ? <p className="px-3 sm:px-4 py-2 text-xs text-white/30">—</p> : list.map((e) => (
                               <button key={e.teamPosition} type="button" onClick={() => setSelectedExposure(e)} className="w-full flex items-center justify-between gap-2 px-3 sm:px-4 py-1.5 text-left hover:bg-white/[0.04] transition-colors">
                                 <span className="text-[13px] text-white/85">{e.teamPosition}</span>
-                                <span className="text-[13px] tabular-nums text-banana font-semibold whitespace-nowrap">{e.drafts}<span className="text-white/35 font-normal"> · {e.exposure}%</span></span>
+                                <span className="text-right leading-tight">
+                                  <span className="block text-[13px] tabular-nums text-banana font-semibold whitespace-nowrap">{e.drafts}<span className="text-white/35 font-normal"> · {e.exposure}%</span></span>
+                                  {typeof e.field === 'number' && <span className="block text-[10px] tabular-nums text-white/40 whitespace-nowrap">field {e.field}%</span>}
+                                </span>
                               </button>
                             ))}
                           </div>
@@ -628,7 +631,7 @@ export default function ExposurePage() {
                   </div>
                 );
               })}
-              <p className="text-[11px] text-white/35 px-1">The number is how many of your {totalDrafts} alive teams have that player.</p>
+              <p className="text-[11px] text-white/35 px-1">The number is how many of your {totalDrafts} alive teams have that player.{(playoffExposure.data?.fieldTeams ?? 0) > 0 ? ` "Field" is the share of all ${playoffExposure.data?.fieldTeams?.toLocaleString()} teams still alive that have him.` : ''}</p>
             </div>
           );
         })()}
@@ -666,6 +669,7 @@ export default function ExposurePage() {
                       {e.position}
                       <span>{e.team}</span>
                     </span>
+                    {scope === 'playoffs' && typeof e.field === 'number' && <span className="ml-2 text-[10px] tabular-nums text-white/40 whitespace-nowrap" title="Share of all teams still alive in the playoffs that have this player">field {e.field}%</span>}
                   </div>
                   {/* Exposure bar */}
                   <div className="flex items-center gap-2">

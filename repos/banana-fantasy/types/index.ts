@@ -725,6 +725,9 @@ export interface ExposureEntry {
   drafts: number;
   totalDrafts: number;
   exposure: number; // percentage
+  /** Playoffs only: % of ALL alive playoff teams (the field) holding this player, and how many. */
+  field?: number;
+  fieldCount?: number;
   /** Optional display fields preserved across recomputes. */
   displayName?: string;
   bye?: number;

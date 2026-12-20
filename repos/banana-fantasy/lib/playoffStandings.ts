@@ -48,6 +48,33 @@ export function computeStandings(gameweek: string, docs: DocumentSnapshot[], ent
   return out;
 }
 
+/** Field ownership: for every player, how many of the teams still alive in the playoffs have him. `teams` = alive teams counted. */
+export interface FieldOwnership { teams: number; counts: Record<string, number> }
+
+export function computeField(docs: DocumentSnapshot[]): FieldOwnership {
+  const counts: Record<string, number> = {}; let teams = 0;
+  for (const d of docs) {
+    const R = ((d.data() ?? {}) as { Roster?: Record<string, Array<{ PlayerId?: string }>> }).Roster ?? {};
+    const seen = new Set<string>();
+    for (const pos of ['QB', 'RB', 'WR', 'TE', 'DST']) for (const pl of R[pos] ?? []) { const k = String(pl?.PlayerId ?? '').toUpperCase().replace('-', ' ').trim(); if (k.includes(' ')) seen.add(k); }
+    if (!seen.size) continue;
+    teams++;
+    seen.forEach((k) => { counts[k] = (counts[k] ?? 0) + 1; });
+  }
+  return { teams, counts };
+}
+
+/**
+ * Saved field ownership for a gameweek — ONE doc read. It only changes when teams are eliminated (rosters never change
+ * mid-week), so a copy up to 6 hours old is fine; older or missing → rebuild from the alive load.
+ */
+export async function readField(db: Firestore, gameweek: string): Promise<FieldOwnership | null> {
+  const snap = await db.doc(`playoff_meta/field-${gameweek}`).get();
+  const saved = snap.data() as (FieldOwnership & { updatedAt?: unknown }) | undefined;
+  if (saved?.counts && saved.teams > 0 && Date.now() - toMs(saved.updatedAt) < 6 * 3600_000) return { teams: saved.teams, counts: saved.counts };
+  try { const a = await loadAlive(db, gameweek); const f = computeField(a.docs); return f.teams ? f : null; } catch { return saved?.counts ? { teams: saved.teams, counts: saved.counts } : null; }
+}
+
 /** Alive teams' scored cards + their playoff entries for a gameweek. Memoized 4 min per instance; saves the standings summary on each fresh load. */
 export async function loadAlive(db: Firestore, gameweek: string): Promise<AliveLoad> {
   const hit = memo.get(gameweek);
@@ -67,11 +94,13 @@ export async function loadAlive(db: Firestore, gameweek: string): Promise<AliveL
   try {
     const teams = computeStandings(gameweek, docs, entries, teamsLeft);
     if (Object.keys(teams).length) await db.doc(`playoff_meta/standings-${gameweek}`).set({ gameweek, updatedAt: new Date().toISOString(), teams });
+    const field = computeField(docs);
+    if (field.teams) await db.doc(`playoff_meta/field-${gameweek}`).set({ gameweek, updatedAt: new Date().toISOString(), ...field });
   } catch { /* summary is a convenience; the leaderboard itself never depends on it */ }
   return load;
 }
 
-const toMs = (v: unknown): number => { if (!v) return 0; const d = (v as { toDate?: () => Date }).toDate ? (v as { toDate: () => Date }).toDate() : new Date(String(v)); const t = d.getTime(); return Number.isFinite(t) ? t : 0; };
+function toMs(v: unknown): number { if (!v) return 0; const d = (v as { toDate?: () => Date }).toDate ? (v as { toDate: () => Date }).toDate() : new Date(String(v)); const t = d.getTime(); return Number.isFinite(t) ? t : 0; }
 
 /**
  * The saved pod standings for a gameweek ({} outside rounds 1–2). Normally ONE doc read. If the scorer has written newer
