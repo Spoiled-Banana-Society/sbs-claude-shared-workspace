@@ -705,9 +705,12 @@ export default function StandingsPage() {
                         <button
                           onClick={() => setSortOrder(prev => prev === 'rank' ? 'weekly' : prev === 'weekly' ? 'newest' : prev === 'newest' ? 'oldest' : 'rank')}
                           title="Change the order"
-                          className="ml-auto shrink-0 whitespace-nowrap px-2 py-1.5 text-[11px] sm:px-3 sm:text-[12px] rounded-[10px] font-semibold border bg-white/[0.03] border-white/[0.06] text-white/55 hover:text-white/80 hover:bg-white/[0.06] transition-all"
+                          aria-label="Change the sort order"
+                          className="ml-auto shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap px-2 py-1.5 text-[11px] sm:px-3 sm:text-[12px] rounded-[10px] font-semibold border bg-white/[0.03] border-white/[0.12] text-white/75 hover:text-white hover:bg-white/[0.07] active:scale-95 transition-all"
                         >
-                          <span className="text-white/35 font-medium">Sort · </span>{sortOrder === 'rank' ? 'Pod place' : sortOrder === 'weekly' ? 'Week score' : sortOrder === 'oldest' ? 'Oldest' : 'Newest'}
+                          {/* up/down arrows = "tap to change the order" */}
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4v16" /><path d="M3 8l4-4 4 4" /><path d="M17 20V4" /><path d="M13 16l4 4 4-4" /></svg>
+                          <span className="text-white/40 font-medium">Sort:</span>{sortOrder === 'rank' ? 'Pod place' : sortOrder === 'weekly' ? 'Week score' : sortOrder === 'oldest' ? 'Oldest' : 'Newest'}
                         </button>
                       </div>
                       </>
