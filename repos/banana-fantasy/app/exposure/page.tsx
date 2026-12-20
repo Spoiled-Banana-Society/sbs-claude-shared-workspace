@@ -61,7 +61,8 @@ export default function ExposurePage() {
   const exposureQuery = useExposure();
   // Playoffs (2026-12-15): optional view of exposure across only the teams still alive. Same data shape.
   const { user: scopeUser } = useAuth();
-  const [scope, setScope] = useState<'all' | 'playoffs'>('all');
+  // null = the viewer hasn't picked yet → follow the default below.
+  const [scopePick, setScope] = useState<'all' | 'playoffs' | null>(null);
   const scopeWallet = (scopeUser?.walletAddress || '').toLowerCase();
   const playoffExposure = useSWRLike<PlayoffExposure | null>(
     scopeWallet ? `playoff-exposure:${scopeWallet}` : null,
@@ -69,6 +70,9 @@ export default function ExposurePage() {
     { enabled: !!scopeWallet, fallbackData: null, revalidateOnFocus: false },
   );
   const playoffsLive = !!playoffExposure.data?.live;
+  // During the playoffs the page opens on the teams still alive (Boris 2026-12-19) — that's what people came for; "All teams"
+  // stays one tap away. Viewers with no alive teams keep the all-teams view.
+  const scope: 'all' | 'playoffs' = scopePick ?? (playoffsLive && (playoffExposure.data?.totalDrafts ?? 0) > 0 ? 'playoffs' : 'all');
   const userExposure = (scope === 'playoffs' && playoffExposure.data ? playoffExposure.data : exposureQuery.data) ?? { username: '', totalDrafts: 0, exposures: [] };
   const exposures = userExposure.exposures;
   const totalDrafts = userExposure.totalDrafts;
@@ -357,7 +361,7 @@ export default function ExposurePage() {
           </p>
           {playoffsLive && (
             <div className="mt-3 inline-flex items-center gap-1 bg-white/[0.04] rounded-lg p-0.5">
-              {(['all', 'playoffs'] as const).map((k) => (
+              {(['playoffs', 'all'] as const).map((k) => (
                 <button key={k} type="button" onClick={() => setScope(k)} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${scope === k ? 'bg-banana text-black font-semibold' : 'text-white/50 hover:text-white/70'}`}>
                   {k === 'all' ? 'All teams' : 'Playoff teams'}
                 </button>
