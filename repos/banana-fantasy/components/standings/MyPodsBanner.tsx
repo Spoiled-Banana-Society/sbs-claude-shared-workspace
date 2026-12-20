@@ -11,7 +11,7 @@ export function MyPodsBanner({ onClick, detail }: { onClick: () => void; detail?
     <button
       type="button"
       onClick={onClick}
-      className="w-full sm:w-auto sm:min-w-[420px] sm:max-w-xl flex items-center justify-between gap-3 rounded-2xl border border-banana/35 bg-banana/[0.08] hover:bg-banana/[0.13] px-4 py-3.5 sm:px-6 sm:py-4 text-left transition-colors"
+      className="w-full max-w-[930px] flex items-center justify-between gap-3 rounded-2xl border border-banana/35 bg-banana/[0.08] hover:bg-banana/[0.13] px-4 py-3.5 sm:px-6 sm:py-4 text-left transition-colors"
     >
       <span className="min-w-0">
         <span className="block text-lg sm:text-xl font-bold text-banana leading-tight">My Pods</span>
