@@ -2,7 +2,7 @@
 // chips + 2-up card grid) so a refresh never flashes a different-looking page.
 export default function MyTeamsLoading() {
   return (
-    <div className="w-full px-4 sm:px-8 lg:px-12 py-8 max-w-5xl mx-auto">
+    <div className="w-full px-4 sm:px-8 lg:px-12 py-8">
       {/* Header */}
       <div className="mb-8">
         <div className="h-8 w-44 bg-white/[0.06] rounded-lg animate-pulse mb-2" />
