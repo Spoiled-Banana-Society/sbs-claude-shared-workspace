@@ -6,7 +6,7 @@
 import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
 import { getSearchParam, json, jsonError } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
-import { rosterTeam, teamsLeftFor } from '@/lib/playersLeft';
+import { rosterTeam, scoreCacheControl, weekStatus } from '@/lib/playersLeft';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +29,7 @@ export async function GET(req: Request) {
     db.getAll(...ids.map((id) => db.collection('playoff_entries').doc(id))),
     db.getAll(...ids.map((id) => db.collection(`draftTokenLeaderboard/${gw}/cards`).doc(id))),
   ]);
-  const teamsLeft = await teamsLeftFor(db, gw);
+  const ws = await weekStatus(db, gw); const teamsLeft = ws.teamsLeft;
   const scoreOf = new Map<string, { score: number; slots: number[]; left: number | null; lineup: Array<{ pos: string; player: string; score: number; toPlay?: boolean }> }>();
   for (const s of scored) {
     const x = (s.data() ?? {}) as { ScoreWeek?: number; Roster?: Record<string, Array<{ ScoreWeek?: number; PlayerId?: string; Team?: string }>> };
@@ -57,5 +57,5 @@ export async function GET(req: Request) {
   const started = rows.some((r) => r.score > 0);
   const advance = Number(p.advance ?? 2);
   const out: PlayoffPodRow[] = rows.map(({ slots: _slots, ...r }, i) => ({ ...r, rank: i + 1, advancing: started && i < advance }));
-  return json({ round, pod, gameweek: gw, started, advance, rows: out }, { status: 200, headers: { 'cache-control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' } });
+  return json({ round, pod, gameweek: gw, started, advance, rows: out }, { status: 200, headers: { 'cache-control': scoreCacheControl(ws.live) } });
 }

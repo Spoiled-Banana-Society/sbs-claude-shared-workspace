@@ -19,5 +19,27 @@ export async function teamsLeftFor(db: Firestore, gameweek: string): Promise<Set
   } catch { return null; }
 }
 
+export interface WeekStatus { teamsLeft: Set<string> | null; live: boolean; scoredAt: number }
+
+/** One read of stats/{gameweek}: teams still to play, whether a game is in progress, and when the scorer last wrote. */
+export async function weekStatus(db: Firestore, gameweek: string): Promise<WeekStatus> {
+  try {
+    const st = (await db.collection('stats').doc(gameweek).get()).data() as { updatedAt?: unknown; games?: Array<{ name?: string; state?: string }> } | undefined;
+    const t = st?.updatedAt ? new Date(String((st.updatedAt as { toDate?: () => Date }).toDate ? (st.updatedAt as { toDate: () => Date }).toDate().toISOString() : st.updatedAt)).getTime() : 0;
+    if (!st?.games?.length) return { teamsLeft: null, live: false, scoredAt: Number.isFinite(t) ? t : 0 };
+    const left = new Set<string>(); let live = false;
+    for (const g of st.games) { if (g.state === 'in') live = true; if (g.state !== 'post') for (const x of String(g.name ?? '').split(/\s*(?:@|vs\.?)\s*/i)) if (x.trim()) left.add(normTeam(x)); }
+    return { teamsLeft: left, live, scoredAt: Number.isFinite(t) ? t : 0 };
+  } catch { return { teamsLeft: null, live: false, scoredAt: 0 }; }
+}
+
+/**
+ * Cache header for playoff score screens. Scores only move while a game is being played, so when none is in progress the
+ * shared copy is kept 15 minutes instead of 5 (cost, 2026-12-19) — players see the same numbers either way.
+ */
+export function scoreCacheControl(live: boolean): string {
+  return live ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' : 'public, max-age=120, s-maxage=900, stale-while-revalidate=300';
+}
+
 /** Team of a roster entry: explicit Team, else the part of the PlayerId before the dash ("LAR-WR1" → LAR). */
 export const rosterTeam = (p: { Team?: unknown; PlayerId?: unknown } | null | undefined): string => normTeam(String(p?.Team || String(p?.PlayerId ?? '').split('-')[0] || ''));

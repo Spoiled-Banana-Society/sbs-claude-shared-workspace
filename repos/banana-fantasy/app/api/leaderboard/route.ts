@@ -1,4 +1,5 @@
 import { rateLimit, RATE_LIMITS } from "@/lib/rateLimit";
+import { scoreCacheControl } from '@/lib/playersLeft';
 import { loadAlive } from '@/lib/playoffStandings';
 export const dynamic = "force-dynamic";
 import { json, jsonError, getSearchParam } from '@/lib/api/routeUtils';
@@ -93,8 +94,10 @@ export async function GET(req: Request) {
     const TEAM_ALIAS: Record<string, string> = { WAS: 'WSH', JAC: 'JAX', LA: 'LAR', STL: 'LAR', SD: 'LAC', OAK: 'LV' };
     const normTeam = (t: string) => { const u = t.trim().toUpperCase(); return TEAM_ALIAS[u] ?? u; };
     const teamsLeft = new Set<string>();
+    let anyLive = false; // a game in progress → keep the 5-minute cache; none → 15 minutes (scores can't move)
     try {
       const st = (await db.collection('stats').doc(gameweek).get()).data() as { games?: Array<{ name?: string; state?: string }> } | undefined;
+      for (const g of st?.games ?? []) if (g.state === 'in') anyLive = true;
       for (const g of st?.games ?? []) if (g.state !== 'post') for (const t of String(g.name ?? '').split(/\s*(?:@|vs\.?)\s*/i)) if (t.trim()) teamsLeft.add(normTeam(t));
     } catch { /* no game list → no pills */ }
     const playersLeftOf = (d: Record<string, unknown>) => {
@@ -167,7 +170,7 @@ export async function GET(req: Request) {
       r.isCurrentUser = !!me && holder === me;
     }
     // Season 2026-09-10: CDN-cached 5 min per URL (wallet is in the query string, so per-user rows stay per-user).
-    return json(rows, { status: 200, headers: { 'cache-control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' } });
+    return json(rows, { status: 200, headers: { 'cache-control': scoreCacheControl(anyLive) } });
   } catch (err) {
     console.error('Leaderboard fetch failed:', err);
     return jsonError('Failed to fetch leaderboard', 500);

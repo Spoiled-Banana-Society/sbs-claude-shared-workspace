@@ -7,14 +7,17 @@
  * Ranking is identical to /api/playoffs/pod: this round's score, then the published slot-by-slot tiebreak, then seed.
  */
 import type { Firestore, DocumentSnapshot } from 'firebase-admin/firestore';
-import { rosterTeam, teamsLeftFor } from '@/lib/playersLeft';
+import { rosterTeam, weekStatus } from '@/lib/playersLeft';
 
 /** [round, pod, rank, score, advancing (1/0), pod started (1/0), players left (-1 = unknown)] — compact on purpose (≈2,700 teams in one doc). */
 export type StandingTuple = [number, number, number, number, number, number, number?];
-interface AliveLoad { at: number; docs: DocumentSnapshot[]; entries: Map<string, Record<string, unknown>>; teamsLeft: Set<string> | null }
+interface AliveLoad { at: number; checkedAt: number; scoredAt: number; live: boolean; docs: DocumentSnapshot[]; entries: Map<string, Record<string, unknown>>; teamsLeft: Set<string> | null }
 
 const memo = new Map<string, AliveLoad>();
-const MEMO_MS = 4 * 60_000;
+// Cost (2026-12-19): the alive load is ~5,500 reads. It used to repeat every 4 minutes whenever anyone was looking, even
+// with no game on. Scores can only change when the scorer writes, so now: look at the scorer's marker at most once a
+// minute (1 read) and reload only when it has moved (and its card writes have had 2 minutes to finish). Hard cap 30 min.
+const CHECK_MS = 60_000; const SETTLE_MS = 120_000; const MAX_AGE_MS = 30 * 60_000;
 
 const roundOf = (gameweek: string): number => { const w = Number(gameweek.match(/(\d+)$/)?.[1] ?? 0); return w === 15 ? 1 : w === 16 ? 2 : 0; };
 
@@ -78,7 +81,14 @@ export async function readField(db: Firestore, gameweek: string): Promise<FieldO
 /** Alive teams' scored cards + their playoff entries for a gameweek. Memoized 4 min per instance; saves the standings summary on each fresh load. */
 export async function loadAlive(db: Firestore, gameweek: string): Promise<AliveLoad> {
   const hit = memo.get(gameweek);
-  if (hit && Date.now() - hit.at < MEMO_MS) return hit;
+  if (hit && Date.now() - hit.checkedAt < CHECK_MS) return hit;
+  const ws = await weekStatus(db, gameweek);
+  const settled = Date.now() - ws.scoredAt > SETTLE_MS;
+  if (hit) {
+    hit.checkedAt = Date.now();
+    const unchanged = ws.scoredAt <= hit.scoredAt;
+    if ((unchanged || !settled) && Date.now() - hit.at < MAX_AGE_MS) { if (unchanged) { hit.teamsLeft = ws.teamsLeft; hit.live = ws.live; } return hit; }
+  }
   const ents = await db.collection('playoff_entries').where('alive', '==', true).select('stage', 'r1Pod', 'r2Pod', 'r1Seed', 'r2Seed').get();
   const entries = new Map<string, Record<string, unknown>>(ents.docs.map((d) => [d.id, d.data() as Record<string, unknown>]));
   const ids = ents.docs.map((d) => d.id);
@@ -87,8 +97,9 @@ export async function loadAlive(db: Firestore, gameweek: string): Promise<AliveL
     const snaps = await db.getAll(...ids.slice(i, i + 300).map((id) => db.collection(`draftTokenLeaderboard/${gameweek}/cards`).doc(id)));
     for (const sn of snaps) if (sn.exists) docs.push(sn);
   }
-  const teamsLeft = await teamsLeftFor(db, gameweek);
-  const load: AliveLoad = { at: Date.now(), docs, entries, teamsLeft };
+  const teamsLeft = ws.teamsLeft;
+  // If the scorer is mid-write, remember an older marker so the next check after it settles reloads the full pass.
+  const load: AliveLoad = { at: Date.now(), checkedAt: Date.now(), scoredAt: settled ? ws.scoredAt : 0, live: ws.live, docs, entries, teamsLeft };
   memo.set(gameweek, load);
   if (memo.size > 6) memo.delete(memo.keys().next().value as string);
   try {
