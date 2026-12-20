@@ -704,9 +704,10 @@ export default function StandingsPage() {
                         {moneyTeams > 0 && pchip('money', `Prize money · ${moneyTeams}`, 'text-banana')}
                         <button
                           onClick={() => setSortOrder(prev => prev === 'rank' ? 'weekly' : prev === 'weekly' ? 'newest' : prev === 'newest' ? 'oldest' : 'rank')}
-                          className="ml-auto text-white/35 text-xs hover:text-white/60 transition-colors whitespace-nowrap"
+                          title="Change the order"
+                          className="ml-auto shrink-0 whitespace-nowrap px-2 py-1.5 text-[11px] sm:px-3 sm:text-[12px] rounded-[10px] font-semibold border bg-white/[0.03] border-white/[0.06] text-white/55 hover:text-white/80 hover:bg-white/[0.06] transition-all"
                         >
-                          {sortOrder === 'rank' ? 'Best pod place first' : sortOrder === 'weekly' ? 'Best weekly rank first' : sortOrder === 'oldest' ? 'Oldest first ↑' : 'Newest first ↓'}
+                          <span className="text-white/35 font-medium">Sort · </span>{sortOrder === 'rank' ? 'Pod place' : sortOrder === 'weekly' ? 'Week score' : sortOrder === 'oldest' ? 'Oldest' : 'Newest'}
                         </button>
                       </div>
                       </>
