@@ -1,5 +1,6 @@
 'use client';
 
+import { promosRetired } from '@/lib/draftTypes';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -1272,7 +1273,7 @@ function Header({
         <p className="text-text-secondary text-sm">Buy and Sell teams all season.</p>
         {/* Teams + Exposure — mirrors the Teams/Exposure page headers so the
             three views feel like one section and you can hop back. */}
-        <div className="flex items-center gap-2 mt-3">
+        <div className={`${promosRetired() ? 'hidden' : 'flex'} items-center gap-2 mt-3`}>
           <Link
             href="/teams"
             className="px-3 py-2 text-sm font-medium text-white/60 hover:text-white border border-white/10 hover:border-white/20 rounded-lg transition-all"

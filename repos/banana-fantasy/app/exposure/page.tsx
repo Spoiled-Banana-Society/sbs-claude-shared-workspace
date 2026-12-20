@@ -1,5 +1,6 @@
 'use client';
 
+import { promosRetired } from '@/lib/draftTypes';
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import {
@@ -393,7 +394,7 @@ export default function ExposurePage() {
         </div>
         {/* Back to Teams + Marketplace — mirrors the Teams-page header so the
             two views feel like one section. */}
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className={`${promosRetired() ? 'hidden' : 'flex'} items-center gap-2 flex-shrink-0`}>
           <Link
             href="/teams"
             className="px-3 py-2 text-sm font-medium text-white/60 hover:text-white border border-white/10 hover:border-white/20 rounded-lg transition-all"

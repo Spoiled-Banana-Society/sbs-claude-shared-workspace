@@ -1,5 +1,6 @@
 'use client';
 
+import { promosRetired } from '@/lib/draftTypes';
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { TeamCard } from '@/components/standings/TeamCard';
@@ -524,7 +525,7 @@ export default function StandingsPage() {
         {/* Exposure + Marketplace — on the right of the Teams header, same spot
             and treatment as Rankings on the drafting page. Exposure is a view
             of this same roster; Marketplace is where you buy/sell these teams. */}
-        {viewMode === 'myteams' && (
+        {viewMode === 'myteams' && !promosRetired() && (
           <div className="flex items-center gap-2 flex-shrink-0">
             {/* Season live (kickoff 9/9/2026): global board + league lookup. */}
             {seasonUiLive() && (

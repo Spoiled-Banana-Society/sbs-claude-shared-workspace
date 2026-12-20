@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
+import { ViewParamSync } from '@/components/layout/ViewParamSync';
 import { promosRetired } from '@/lib/draftTypes';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -119,6 +120,12 @@ export function Header({ onEditProfile, onShowTutorial: _onShowTutorial }: Heade
   const navItems = [
     { href: '/draft', label: 'Draft', tooltip: 'View active drafts', auth: false },
     { href: '/teams', label: 'Teams', tooltip: 'Your drafted teams', auth: true },
+    // Off-season (Boris 2026-12-19): Leaderboard, Exposure and Marketplace are top-level while drafting is closed.
+    ...(promosRetired() ? [
+      { href: '/teams?view=leaderboard', label: 'Leaderboard', tooltip: 'Playoff and season standings', auth: false },
+      { href: '/exposure', label: 'Exposure', tooltip: 'Your players across all your teams', auth: true },
+      { href: '/marketplace', label: 'Marketplace', tooltip: 'Buy and sell teams', auth: false },
+    ] : []),
     { href: '/promos', label: 'Promos', tooltip: 'Claim free spins & rewards', auth: false },
     // Banana X Mindshare (Richard 2026-08-13): nav label is just "X" — the
     // live attention board. Text link, not an icon (his pick over icon-row).
@@ -132,7 +139,13 @@ export function Header({ onEditProfile, onShowTutorial: _onShowTutorial }: Heade
     ...(isAdminWallet ? [{ href: '/admin', label: 'Admin', tooltip: 'Admin dashboard', auth: true }] : []),
   ].filter((item) => !item.auth || isLoading || isLoggedIn);
 
-  const isActive = (href: string) => href === '/' ? pathname === '/' : pathname === href || (pathname ?? '').startsWith(href + '/');
+  const [navView, setNavView] = useState<string | null>(null);
+  const onBoard = pathname === '/teams' && navView === 'leaderboard';
+  const isActive = (href: string) => {
+    if (href === '/teams?view=leaderboard') return onBoard;
+    if (href === '/teams' && onBoard && promosRetired()) return false;
+    return href === '/' ? pathname === '/' : pathname === href || (pathname ?? '').startsWith(href + '/');
+  };
 
   return (
     <header
@@ -153,6 +166,7 @@ export function Header({ onEditProfile, onShowTutorial: _onShowTutorial }: Heade
             </span>
 
             {/* Desktop Navigation — hidden on mobile */}
+            <Suspense fallback={null}><ViewParamSync onView={setNavView} /></Suspense>
             <nav aria-label="Main navigation" className="hidden md:flex items-center flex-shrink min-w-0">
               {navItems.filter((item) => !(promosRetired() && (item.href === '/promos' || item.href === '/draft' || item.href === '/faq'))).map((item) => {
                 const showAdminBadge = item.href === '/admin' && adminNotifTotal > 0;
