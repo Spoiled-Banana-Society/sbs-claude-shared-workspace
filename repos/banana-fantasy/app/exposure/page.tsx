@@ -404,7 +404,7 @@ export default function ExposurePage() {
       </div>
 
       {/* ── Section 1: Portfolio Summary ────────────────────────────────── */}
-      {totalDrafts > 0 && (
+      {totalDrafts > 0 && !byGame && (
         <div className="glass-card px-5 py-5 mb-8">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div>
@@ -457,7 +457,7 @@ export default function ExposurePage() {
       )}
 
       {/* ── Sub-view tabs: Position Exposure / Team Stacks ─────────────── */}
-      {totalDrafts > 0 && (
+      {totalDrafts > 0 && !byGame && (
         <div className="flex gap-1 bg-white/[0.04] rounded-xl p-1 mb-6 w-fit">
           <button
             onClick={() => setExposureTab('positions')}
@@ -484,8 +484,10 @@ export default function ExposurePage() {
       )}
 
       {/* ── Section 2: Position Exposure Table ─────────────────────────── */}
-      <div className={exposureTab === 'positions' ? 'mb-10' : 'hidden'}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6 mb-6">
+      <div className={exposureTab === 'positions' || byGame ? 'mb-10' : 'hidden'}>
+        {/* By game shows only the games (Boris 2026-12-19): the summary card, sub-tabs and list filters don't apply there and
+            pushed the first game below the fold. */}
+        <div className={`${byGame ? 'hidden' : 'flex'} flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6 mb-6`}>
           {/* Left: position pills. They WRAP on mobile so every position
               (including DST) is visible without horizontal scrolling; on desktop
               they stay a single scrollable row beside the sort toggle. */}
@@ -597,6 +599,7 @@ export default function ExposurePage() {
           const side = (team: string) => exposures.filter((e) => gameTeam(e.team) === team && e.drafts > 0).sort((x, y) => y.drafts - x.drafts || POS.indexOf(x.position) - POS.indexOf(y.position));
           return (
             <div className="space-y-3">
+              <p className="text-[11px] text-white/50 px-1">The number is how many of your {totalDrafts} alive teams have that player.{(playoffExposure.data?.fieldTeams ?? 0) > 0 ? ` "Field" is the share of all ${playoffExposure.data?.fieldTeams?.toLocaleString()} teams still alive that have him.` : ''}</p>
               {games.map((g) => {
                 const [away, home] = g.name.split(/\s*(?:@|vs\.?)\s*/i).map((t) => gameTeam(t));
                 const cols = [side(away), side(home)];
@@ -620,7 +623,7 @@ export default function ExposurePage() {
                                 <span className="text-[13px] text-white/85">{e.teamPosition}</span>
                                 <span className="text-right leading-tight">
                                   <span className="block text-[13px] tabular-nums text-banana font-semibold whitespace-nowrap">{e.drafts}<span className="text-white/35 font-normal"> · {e.exposure}%</span></span>
-                                  {typeof e.field === 'number' && <span className="block text-[10px] tabular-nums text-white/40 whitespace-nowrap">field {e.field}%</span>}
+                                  {typeof e.field === 'number' && <span className="block text-[11px] tabular-nums text-white/65 whitespace-nowrap">field {e.field}%</span>}
                                 </span>
                               </button>
                             ))}
@@ -631,7 +634,6 @@ export default function ExposurePage() {
                   </div>
                 );
               })}
-              <p className="text-[11px] text-white/35 px-1">The number is how many of your {totalDrafts} alive teams have that player.{(playoffExposure.data?.fieldTeams ?? 0) > 0 ? ` "Field" is the share of all ${playoffExposure.data?.fieldTeams?.toLocaleString()} teams still alive that have him.` : ''}</p>
             </div>
           );
         })()}
@@ -793,7 +795,7 @@ export default function ExposurePage() {
           Click a card to drill into the leagues containing the stack.
           Hidden once a chip search is active — drill into Matching
           Drafts above instead. */}
-      {exposureTab === 'stacks' && stacks.length > 0 && (
+      {exposureTab === 'stacks' && !byGame && stacks.length > 0 && (
         <div className="mb-10">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
             <div>
@@ -901,7 +903,7 @@ export default function ExposurePage() {
       )}
 
       {/* Stacks tab, but no stacks built yet */}
-      {exposureTab === 'stacks' && stacks.length === 0 && totalDrafts > 0 && (
+      {exposureTab === 'stacks' && !byGame && stacks.length === 0 && totalDrafts > 0 && (
         <div className="mb-10 text-center py-12 rounded-xl border border-white/[0.04] bg-white/[0.02]">
           <p className="text-white/50 text-sm">No team stacks yet.</p>
           <p className="text-white/30 text-xs mt-1">Draft a QB plus a pass-catcher from the same NFL team to build a stack.</p>
