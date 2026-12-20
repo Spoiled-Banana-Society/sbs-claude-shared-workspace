@@ -511,13 +511,10 @@ export default function StandingsPage() {
       <div className="flex flex-wrap items-start justify-between gap-3 mb-8">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            {viewMode === 'myteams' ? 'Teams' : 'Standings'}
+            {viewMode === 'myteams' ? 'Teams' : 'Leaderboard'}
           </h1>
-          {viewMode !== 'myteams' && (
-            <p className="text-white/40 text-sm mt-1">View the global leaderboard</p>
-          )}
         </div>
-        {viewMode !== 'myteams' && isLoggedIn && (
+        {viewMode !== 'myteams' && isLoggedIn && !promosRetired() && (
           <button type="button" onClick={() => router.push('/teams', { scroll: false })} className="px-3 py-2 text-sm font-medium text-banana/90 hover:text-banana border border-banana/30 hover:border-banana/50 rounded-lg transition-all flex-shrink-0">
             My Teams
           </button>
