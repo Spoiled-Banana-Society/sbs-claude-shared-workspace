@@ -235,7 +235,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
         <div className="mb-3"><MyPodsBanner onClick={onOpenMyPods} detail="All your pods in one place, closest to the cut first" /></div>
       )}
       {/* Where you stand (Boris 2026-12-20): most people aren't in the listed top 200, so say their best team's place outright. Current round only. */}
-      {inPlayoffs && myBest && queryWeek === currentWeekNumber() && (
+      {inPlayoffs && myBest && queryWeek === currentWeekNumber() && queryWeek >= 17 && (
         <p className="mb-3 px-1 text-sm text-white/70">
           Your best team: <span className="font-bold text-banana">{myBest.rank.toLocaleString()}{(() => { const n = myBest.rank % 100; const d = n % 10; return n >= 11 && n <= 13 ? 'th' : d === 1 ? 'st' : d === 2 ? 'nd' : d === 3 ? 'rd' : 'th'; })()}</span>
           <span className="text-white/45"> of {myBest.of.toLocaleString()}</span>
