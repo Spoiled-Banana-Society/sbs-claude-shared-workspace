@@ -522,6 +522,19 @@ export default function StandingsPage() {
             My Teams
           </button>
         )}
+        {/* Sort lives beside the title (Boris 2026-12-19): it wrapped onto its own line between the chip rows on a phone. */}
+        {viewMode === 'myteams' && playoffs.ready && mergedLeagues.length > 0 && (
+                        <button
+                          onClick={() => setSortOrder(prev => prev === 'rank' ? 'weekly' : prev === 'weekly' ? 'newest' : prev === 'newest' ? 'oldest' : 'rank')}
+                          title="Change the order"
+                          aria-label="Change the sort order"
+                          className="shrink-0 self-center inline-flex items-center gap-1.5 whitespace-nowrap px-2 py-1.5 text-[11px] sm:px-3 sm:text-[12px] rounded-[10px] font-semibold border bg-white/[0.03] border-white/[0.12] text-white/75 hover:text-white hover:bg-white/[0.07] active:scale-95 transition-all"
+                        >
+                          {/* up/down arrows = "tap to change the order" */}
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4v16" /><path d="M3 8l4-4 4 4" /><path d="M17 20V4" /><path d="M13 16l4 4 4-4" /></svg>
+                          <span className="text-white/40 font-medium">Sort:</span>{sortOrder === 'rank' ? 'Pod place' : sortOrder === 'weekly' ? 'Week score' : sortOrder === 'oldest' ? 'Oldest' : 'Newest'}
+                        </button>
+        )}
         {/* Exposure + Marketplace — on the right of the Teams header, same spot
             and treatment as Rankings on the drafting page. Exposure is a view
             of this same roster; Marketplace is where you buy/sell these teams. */}
@@ -702,16 +715,6 @@ export default function StandingsPage() {
                         {hofN > 0 && pchip('hof', `HOF · ${hofN}`, 'text-hof')}
                         {out > 0 && pchip('out', `Eliminated · ${out}`, 'text-white/45')}
                         {moneyTeams > 0 && pchip('money', `Prize money · ${moneyTeams}`, 'text-banana')}
-                        <button
-                          onClick={() => setSortOrder(prev => prev === 'rank' ? 'weekly' : prev === 'weekly' ? 'newest' : prev === 'newest' ? 'oldest' : 'rank')}
-                          title="Change the order"
-                          aria-label="Change the sort order"
-                          className="ml-auto shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap px-2 py-1.5 text-[11px] sm:px-3 sm:text-[12px] rounded-[10px] font-semibold border bg-white/[0.03] border-white/[0.12] text-white/75 hover:text-white hover:bg-white/[0.07] active:scale-95 transition-all"
-                        >
-                          {/* up/down arrows = "tap to change the order" */}
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4v16" /><path d="M3 8l4-4 4 4" /><path d="M17 20V4" /><path d="M13 16l4 4 4-4" /></svg>
-                          <span className="text-white/40 font-medium">Sort:</span>{sortOrder === 'rank' ? 'Pod place' : sortOrder === 'weekly' ? 'Week score' : sortOrder === 'oldest' ? 'Oldest' : 'Newest'}
-                        </button>
                       </div>
                       </>
                     );
