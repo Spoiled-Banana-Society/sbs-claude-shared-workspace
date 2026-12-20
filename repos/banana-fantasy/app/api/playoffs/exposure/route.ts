@@ -7,7 +7,7 @@ import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
 import { getSearchParam, json } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
 import { currentGameweek } from '@/lib/season';
-import { readField } from '@/lib/playoffStandings';
+import { readField, readPodRosters } from '@/lib/playoffStandings';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,11 +73,30 @@ export async function GET(req: Request) {
     const f = await readField(db, currentGameweek());
     if (f) { fieldTeams = f.teams; fieldAll = Object.entries(f.counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); for (const e of exposures as Array<{ teamPosition: string; fieldCount?: number; field?: number }>) { const n = f.counts[e.teamPosition] ?? 0; e.fieldCount = n; e.field = Math.round((n / f.teams) * 100); } }
   } catch { /* field share is optional */ }
+  // Pod rivals: this owner's pod teams vs the OTHER teams in those same pods — that's who they're actually competing
+  // with this round (Boris 2026-12-20). One saved doc; null in the finals, where the page falls back to the whole field.
+  let podRivals: { pods: number; mineTeams: number; oppTeams: number; players: Array<[string, number, number]> } | null = null;
+  try {
+    const R = await readPodRosters(db, currentGameweek());
+    if (R) {
+      const mineIds = new Set(aliveDocs.map((d) => d.id).filter((id) => !!R[id]));
+      const myPods = new Set<number>(); mineIds.forEach((id) => myPods.add(R[id][0]));
+      if (myPods.size) {
+        const tally = new Map<string, [number, number]>(); let mineTeams = 0; let oppTeams = 0;
+        for (const [id, r] of Object.entries(R)) {
+          if (!myPods.has(r[0])) continue;
+          const isMine = mineIds.has(id); if (isMine) mineTeams++; else oppTeams++;
+          for (let i = 1; i < r.length; i++) { const k = String(r[i]); const t = tally.get(k) ?? [0, 0]; t[isMine ? 0 : 1]++; tally.set(k, t); }
+        }
+        if (mineTeams && oppTeams) podRivals = { pods: myPods.size, mineTeams, oppTeams, players: Array.from(tally, ([k, t]) => [k, t[0], t[1]] as [string, number, number]) };
+      }
+    }
+  } catch { /* optional */ }
   // This week's games (name, state, kickoff) so the page can group exposure by game — "what do I root for tonight".
   let games: Array<{ name: string; state: string; date: string }> = [];
   try {
     const st = (await db.doc(`stats/${currentGameweek()}`).get()).data() as { games?: Array<{ name?: string; state?: string; date?: string }> } | undefined;
     games = (st?.games ?? []).map((g) => ({ name: String(g.name ?? ''), state: String(g.state ?? ''), date: String(g.date ?? '') })).filter((g) => g.name);
   } catch { /* by-game view is optional */ }
-  return json({ live: true, username: '', totalDrafts: teams, exposures, games, fieldTeams, fieldAll }, { status: 200, headers });
+  return json({ live: true, username: '', totalDrafts: teams, exposures, games, fieldTeams, fieldAll, podRivals }, { status: 200, headers });
 }

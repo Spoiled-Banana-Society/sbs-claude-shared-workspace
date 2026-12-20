@@ -56,7 +56,7 @@ type SortField = 'exposure' | 'adp';
 
 // ─── Page ────────────────────────────────────────────────────────────────
 
-type PlayoffExposure = NonNullable<ReturnType<typeof useExposure>['data']> & { live?: boolean; games?: Array<{ name: string; state: string; date: string }>; fieldTeams?: number; fieldAll?: Array<[string, number]> };
+type PlayoffExposure = NonNullable<ReturnType<typeof useExposure>['data']> & { live?: boolean; games?: Array<{ name: string; state: string; date: string }>; fieldTeams?: number; fieldAll?: Array<[string, number]>; podRivals?: { pods: number; mineTeams: number; oppTeams: number; players: Array<[string, number, number]> } | null };
 // Rosters say WAS, the week's game list says WSH (and a few other spellings).
 const GAME_TEAM_ALIAS: Record<string, string> = { WAS: 'WSH', JAC: 'JAX', LA: 'LAR', STL: 'LAR', SD: 'LAC', OAK: 'LV' };
 const gameTeam = (t: string) => { const u = String(t ?? '').trim().toUpperCase(); return GAME_TEAM_ALIAS[u] ?? u; };
@@ -611,12 +611,17 @@ export default function ExposurePage() {
                   field help you when they score; players the field holds more than you hurt. Games already final are left out. */}
               {(() => {
                 const total = playoffExposure.data?.fieldTeams ?? 0;
-                if (!total || totalDrafts <= 0 || fieldAll.length === 0) return null;
+                // Pod rounds: you vs the other teams in YOUR pods (who you actually have to beat). Finals: you vs the whole field.
+                const pr = playoffExposure.data?.podRivals ?? null;
+                if (!pr && (!total || totalDrafts <= 0 || fieldAll.length === 0)) return null;
                 const stateOf = new Map<string, string>();
                 for (const g of weekGames) for (const t of g.name.split(/\s*(?:@|vs\.?)\s*/i)) stateOf.set(gameTeam(t), g.state);
                 const mine = new Map(exposures.map((e) => [e.teamPosition, e.exposure]));
-                const rows = fieldAll.map(([key, n]) => { const [team, position] = key.split(' '); const f = Math.round((n / total) * 100); const m = mine.get(key) ?? 0; return { key, team, position, f, m, d: m - f, st: stateOf.get(gameTeam(team)) }; })
-                  .filter((r) => r.st && r.st !== 'post');
+                const rows = (pr
+                  ? pr.players.map(([key, mn, on]) => { const [team, position] = key.split(' '); const m = Math.round((mn / pr.mineTeams) * 100); const f = Math.round((on / pr.oppTeams) * 100); return { key, team, position, f, m, d: m - f, st: stateOf.get(gameTeam(team)) }; })
+                  : fieldAll.map(([key, n]) => { const [team, position] = key.split(' '); const f = Math.round((n / total) * 100); const m = mine.get(key) ?? 0; return { key, team, position, f, m, d: m - f, st: stateOf.get(gameTeam(team)) }; })
+                ).filter((r) => r.st && r.st !== 'post');
+                const them = pr ? 'Pod rivals' : 'Field';
                 const forL = rows.filter((r) => r.d >= 3).sort((a, b) => b.d - a.d).slice(0, 5);
                 const agL = rows.filter((r) => r.d <= -3).sort((a, b) => a.d - b.d).slice(0, 5);
                 if (!forL.length && !agL.length) return null;
@@ -629,15 +634,15 @@ export default function ExposurePage() {
                     {items.length === 0 ? <p className="px-3 sm:px-4 py-3 text-xs text-white/35">Nobody stands out right now.</p> : items.map((r) => (
                       <div key={r.key} className="flex items-center justify-between gap-2 px-3 sm:px-4 py-1.5 border-b border-white/[0.03] last:border-0">
                         <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2 py-0.5 rounded" style={{ backgroundColor: posColor(r.position) + '25', color: posColor(r.position) }}>{r.position}<span>{r.team}</span></span>
-                        <span className="text-[12px] tabular-nums whitespace-nowrap"><span className="text-banana font-semibold">You {r.m}%</span><span className="text-white/30"> · </span><span className="text-white/70">Field {r.f}%</span></span>
+                        <span className="text-[12px] tabular-nums whitespace-nowrap"><span className="text-banana font-semibold">You {r.m}%</span><span className="text-white/30"> · </span><span className="text-white/70">{them} {r.f}%</span></span>
                       </div>
                     ))}
                   </div>
                 );
                 return (
                   <div className="col-span-full grid gap-3 sm:grid-cols-2 mb-1">
-                    {list('Root for', 'You have more of these players than the field', 'text-green-400', forL)}
-                    {list('Root against', 'The field has more of these players than you', 'text-red-400', agL)}
+                    {list('Root for', pr ? `You have more of these than the other teams in your pod${pr.pods === 1 ? '' : 's'}` : 'You have more of these players than the field', 'text-green-400', forL)}
+                    {list('Root against', pr ? `The other teams in your pod${pr.pods === 1 ? '' : 's'} have more of these than you` : 'The field has more of these players than you', 'text-red-400', agL)}
                   </div>
                 );
               })()}

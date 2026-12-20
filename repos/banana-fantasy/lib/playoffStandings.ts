@@ -51,6 +51,43 @@ export function computeStandings(gameweek: string, docs: DocumentSnapshot[], ent
   return out;
 }
 
+/**
+ * Every pod team's roster for the round: cardId → [pod, ...players] ("CAR RB1"). Powers "Root for / against" versus the
+ * other teams in YOUR pods (Boris 2026-12-20). Saved as ONE JSON string — as a Firestore map it would exceed the
+ * per-document index-entry limit. Rosters never change inside a round, so a day-old copy is exact.
+ */
+export type PodRosters = Record<string, [number, ...string[]]>;
+export function computePodRosters(gameweek: string, docs: DocumentSnapshot[], entries: Map<string, Record<string, unknown>>): PodRosters {
+  const round = roundOf(gameweek); const out: PodRosters = {};
+  if (!round) return out;
+  const podKey = round === 2 ? 'r2Pod' : 'r1Pod'; const stage = `round${round}`;
+  for (const d of docs) {
+    const e = entries.get(d.id);
+    if (!e || e.stage !== stage) continue;
+    const pod = Number(e[podKey] ?? 0);
+    if (!pod) continue;
+    const R = ((d.data() ?? {}) as { Roster?: Record<string, Array<{ PlayerId?: string }>> }).Roster ?? {};
+    const players = new Set<string>();
+    for (const pos of ['QB', 'RB', 'WR', 'TE', 'DST']) for (const pl of R[pos] ?? []) { const k = String(pl?.PlayerId ?? '').toUpperCase().replace('-', ' ').trim(); if (k.includes(' ')) players.add(k); }
+    if (players.size) out[d.id] = [pod, ...Array.from(players)];
+  }
+  return out;
+}
+const podRostersSavedAt = new Map<string, number>();
+async function savePodRosters(db: Firestore, gameweek: string, r: PodRosters): Promise<void> {
+  if (!Object.keys(r).length) return;
+  await db.doc(`playoff_meta/podrosters-${gameweek}`).set({ gameweek, updatedAt: new Date().toISOString(), json: JSON.stringify(r) });
+  podRostersSavedAt.set(gameweek, Date.now());
+}
+/** Saved pod rosters for a pod round (null in the finals / regular season). Normally ONE doc read. */
+export async function readPodRosters(db: Firestore, gameweek: string): Promise<PodRosters | null> {
+  if (!roundOf(gameweek)) return null;
+  const saved = (await db.doc(`playoff_meta/podrosters-${gameweek}`).get()).data() as { json?: string; updatedAt?: unknown } | undefined;
+  if (saved?.json && Date.now() - toMs(saved.updatedAt) < 24 * 3600_000) { try { return JSON.parse(saved.json) as PodRosters; } catch { /* rebuild below */ } }
+  try { const a = await loadAlive(db, gameweek); const r = computePodRosters(gameweek, a.docs, a.entries); await savePodRosters(db, gameweek, r); return Object.keys(r).length ? r : null; }
+  catch { try { return saved?.json ? JSON.parse(saved.json) as PodRosters : null; } catch { return null; } }
+}
+
 /** Field ownership: for every player, how many of the teams still alive in the playoffs have him. `teams` = alive teams counted. */
 export interface FieldOwnership { teams: number; counts: Record<string, number> }
 
@@ -107,6 +144,8 @@ export async function loadAlive(db: Firestore, gameweek: string): Promise<AliveL
     if (Object.keys(teams).length) await db.doc(`playoff_meta/standings-${gameweek}`).set({ gameweek, updatedAt: new Date().toISOString(), teams });
     const field = computeField(docs);
     if (field.teams) await db.doc(`playoff_meta/field-${gameweek}`).set({ gameweek, updatedAt: new Date().toISOString(), ...field });
+    // Keep the pod-roster copy warm from the load we already did (at most twice a day per instance — rosters don't change mid-round).
+    if (Date.now() - (podRostersSavedAt.get(gameweek) ?? 0) > 12 * 3600_000) await savePodRosters(db, gameweek, computePodRosters(gameweek, docs, entries));
   } catch { /* summary is a convenience; the leaderboard itself never depends on it */ }
   return load;
 }
