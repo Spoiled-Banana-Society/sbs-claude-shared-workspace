@@ -55,7 +55,7 @@ type SortField = 'exposure' | 'adp';
 
 // ─── Page ────────────────────────────────────────────────────────────────
 
-type PlayoffExposure = NonNullable<ReturnType<typeof useExposure>['data']> & { live?: boolean; games?: Array<{ name: string; state: string; date: string }>; fieldTeams?: number };
+type PlayoffExposure = NonNullable<ReturnType<typeof useExposure>['data']> & { live?: boolean; games?: Array<{ name: string; state: string; date: string }>; fieldTeams?: number; fieldAll?: Array<[string, number]> };
 // Rosters say WAS, the week's game list says WSH (and a few other spellings).
 const GAME_TEAM_ALIAS: Record<string, string> = { WAS: 'WSH', JAC: 'JAX', LA: 'LAR', STL: 'LAR', SD: 'LAC', OAK: 'LV' };
 const gameTeam = (t: string) => { const u = String(t ?? '').trim().toUpperCase(); return GAME_TEAM_ALIAS[u] ?? u; };
@@ -76,10 +76,15 @@ export default function ExposurePage() {
   // During the playoffs the page opens on the teams still alive (Boris 2026-12-19) — that's what people came for; "All teams"
   // stays one tap away. Viewers with no alive teams keep the all-teams view.
   // Playoff view layout: grouped by this week's games (default) or the full list by player.
-  const [layoutPick, setLayout] = useState<'game' | 'player' | null>(null);
+  const [layoutPick, setLayout] = useState<'game' | 'player' | 'field' | null>(null);
+  const [fieldPos, setFieldPos] = useState('all');
   const scope: 'all' | 'playoffs' = scopePick ?? (playoffsLive && (playoffExposure.data?.totalDrafts ?? 0) > 0 ? 'playoffs' : 'all');
   const weekGames = playoffExposure.data?.games ?? [];
   const byGame = scope === 'playoffs' && weekGames.length > 0 && (layoutPick ?? 'game') === 'game';
+  // Field: every player ranked by ownership across ALL alive playoff teams, with the viewer's own count beside it.
+  const fieldAll = playoffExposure.data?.fieldAll ?? [];
+  const fieldView = scope === 'playoffs' && layoutPick === 'field' && fieldAll.length > 0;
+  const bare = byGame || fieldView;
   const userExposure = (scope === 'playoffs' && playoffExposure.data ? playoffExposure.data : exposureQuery.data) ?? { username: '', totalDrafts: 0, exposures: [] };
   const exposures = userExposure.exposures;
   const totalDrafts = userExposure.totalDrafts;
@@ -360,7 +365,8 @@ export default function ExposurePage() {
           <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1">Exposure</h1>
           <p className="text-white/40 text-sm">
             {totalDrafts > 0
-              ? scope === 'playoffs' ? `${totalDrafts} teams still alive · Exposure across your playoff teams only`
+              ? fieldView ? `Ownership across all ${(playoffExposure.data?.fieldTeams ?? 0).toLocaleString()} teams still alive in the playoffs`
+              : scope === 'playoffs' ? `${totalDrafts} teams still alive · Exposure across your playoff teams only`
               : `${totalDrafts} drafts · Portfolio breakdown across all your teams`
               : isBuilding
                 ? 'Building your exposure…'
@@ -375,11 +381,11 @@ export default function ExposurePage() {
               ))}
             </div>
           )}
-          {scope === 'playoffs' && weekGames.length > 0 && (
+          {scope === 'playoffs' && (weekGames.length > 0 || fieldAll.length > 0) && (
             <div className="mt-2 ml-0 sm:ml-2 inline-flex items-center gap-1 bg-white/[0.04] rounded-lg p-0.5">
-              {(['game', 'player'] as const).map((k) => (
-                <button key={k} type="button" onClick={() => setLayout(k)} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${(byGame ? 'game' : 'player') === k ? 'bg-white/15 text-white font-semibold' : 'text-white/50 hover:text-white/70'}`}>
-                  {k === 'game' ? 'By game' : 'By player'}
+              {(['game', 'player', 'field'] as const).filter((k) => (k === 'game' ? weekGames.length > 0 : k === 'field' ? fieldAll.length > 0 : true)).map((k) => (
+                <button key={k} type="button" onClick={() => setLayout(k)} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${(byGame ? 'game' : fieldView ? 'field' : 'player') === k ? 'bg-white/15 text-white font-semibold' : 'text-white/50 hover:text-white/70'}`}>
+                  {k === 'game' ? 'By game' : k === 'field' ? 'Field' : 'By player'}
                 </button>
               ))}
             </div>
@@ -404,7 +410,7 @@ export default function ExposurePage() {
       </div>
 
       {/* ── Section 1: Portfolio Summary ────────────────────────────────── */}
-      {totalDrafts > 0 && !byGame && (
+      {totalDrafts > 0 && !bare && (
         <div className="glass-card px-5 py-5 mb-8">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div>
@@ -457,7 +463,7 @@ export default function ExposurePage() {
       )}
 
       {/* ── Sub-view tabs: Position Exposure / Team Stacks ─────────────── */}
-      {totalDrafts > 0 && !byGame && (
+      {totalDrafts > 0 && !bare && (
         <div className="flex gap-1 bg-white/[0.04] rounded-xl p-1 mb-6 w-fit">
           <button
             onClick={() => setExposureTab('positions')}
@@ -484,10 +490,10 @@ export default function ExposurePage() {
       )}
 
       {/* ── Section 2: Position Exposure Table ─────────────────────────── */}
-      <div className={exposureTab === 'positions' || byGame ? 'mb-10' : 'hidden'}>
+      <div className={exposureTab === 'positions' || bare ? 'mb-10' : 'hidden'}>
         {/* By game shows only the games (Boris 2026-12-19): the summary card, sub-tabs and list filters don't apply there and
             pushed the first game below the fold. */}
-        <div className={`${byGame ? 'hidden' : 'flex'} flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6 mb-6`}>
+        <div className={`${bare ? 'hidden' : 'flex'} flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6 mb-6`}>
           {/* Left: position pills. They WRAP on mobile so every position
               (including DST) is visible without horizontal scrolling; on desktop
               they stay a single scrollable row beside the sort toggle. */}
@@ -638,8 +644,47 @@ export default function ExposurePage() {
           );
         })()}
 
+        {/* Field (playoffs): every player ranked by how many of ALL alive teams have him; "You" = the viewer's own count. */}
+        {fieldView && (() => {
+          const total = playoffExposure.data?.fieldTeams ?? 0;
+          const mine = new Map(exposures.map((e) => [e.teamPosition, e]));
+          const base = (pos: string) => pos.replace(/\d+$/, '');
+          const rows = fieldAll.map(([key, n], i) => { const [team, position] = key.split(' '); return { key, team, position, n, rank: i + 1, pct: total ? Math.round((n / total) * 100) : 0 }; })
+            .filter((r) => fieldPos === 'all' || base(r.position) === fieldPos);
+          const top = rows[0]?.pct || 1;
+          return (
+            <div>
+              <div className="flex flex-wrap gap-1.5 mb-3">
+                {['all', 'QB', 'RB', 'WR', 'TE', 'DST'].map((k) => (
+                  <button key={k} type="button" onClick={() => setFieldPos(k)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${fieldPos === k ? 'bg-white/15 text-white' : 'text-white/40 hover:text-white/60'}`}>
+                    {k === 'all' ? 'All' : k}
+                  </button>
+                ))}
+              </div>
+              <div className="rounded-xl border border-white/[0.06] overflow-hidden">
+                <div className="grid grid-cols-[26px_92px_1fr_44px_52px] gap-1.5 px-3 sm:px-4 py-2.5 bg-white/[0.03] border-b border-white/[0.06] text-[10px] uppercase tracking-wider text-white/30 font-medium">
+                  <div>#</div><div>Player</div><div>Field</div><div className="text-right">%</div><div className="text-right">You</div>
+                </div>
+                {rows.map((r) => {
+                  const me = mine.get(r.key);
+                  return (
+                    <div key={r.key} className="grid grid-cols-[26px_92px_1fr_44px_52px] gap-1.5 px-3 sm:px-4 py-2 items-center border-b border-white/[0.03] last:border-0">
+                      <span className="text-white/30 text-xs tabular-nums">{r.rank}</span>
+                      <span><span className="inline-flex items-center gap-1.5 text-xs font-bold px-2 py-0.5 rounded" style={{ backgroundColor: posColor(r.position) + '25', color: posColor(r.position) }}>{r.position}<span>{r.team}</span></span></span>
+                      <div className="h-2 bg-white/[0.06] rounded-full overflow-hidden"><div className="h-full rounded-full" style={{ width: `${Math.max(2, Math.round((r.pct / top) * 100))}%`, backgroundColor: posColor(r.position) }} /></div>
+                      <span className="text-right text-sm font-semibold text-white tabular-nums">{r.pct}%</span>
+                      <span className={`text-right text-xs tabular-nums whitespace-nowrap ${me ? 'text-banana font-semibold' : 'text-white/25'}`}>{me ? `${me.exposure}%` : '—'}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-3 text-[11px] text-white/50 px-1">Field is the share of all {total.toLocaleString()} teams still alive that have that player. You is the share of your own alive teams.</p>
+            </div>
+          );
+        })()}
+
         {/* Table */}
-        {byGame ? null : filteredExposures.length > 0 ? (
+        {bare ? null : filteredExposures.length > 0 ? (
           <div className="rounded-xl border border-white/[0.06] overflow-hidden">
             {/* Header */}
             <div className="grid grid-cols-[100px_1fr_48px] sm:grid-cols-[36px_120px_1fr_56px_48px_56px_72px_40px] gap-1 px-3 sm:px-4 py-2.5 bg-white/[0.03] border-b border-white/[0.06] text-[10px] uppercase tracking-wider text-white/30 font-medium">
@@ -795,7 +840,7 @@ export default function ExposurePage() {
           Click a card to drill into the leagues containing the stack.
           Hidden once a chip search is active — drill into Matching
           Drafts above instead. */}
-      {exposureTab === 'stacks' && !byGame && stacks.length > 0 && (
+      {exposureTab === 'stacks' && !bare && stacks.length > 0 && (
         <div className="mb-10">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
             <div>
@@ -903,7 +948,7 @@ export default function ExposurePage() {
       )}
 
       {/* Stacks tab, but no stacks built yet */}
-      {exposureTab === 'stacks' && !byGame && stacks.length === 0 && totalDrafts > 0 && (
+      {exposureTab === 'stacks' && !bare && stacks.length === 0 && totalDrafts > 0 && (
         <div className="mb-10 text-center py-12 rounded-xl border border-white/[0.04] bg-white/[0.02]">
           <p className="text-white/50 text-sm">No team stacks yet.</p>
           <p className="text-white/30 text-xs mt-1">Draft a QB plus a pass-catcher from the same NFL team to build a stack.</p>
@@ -914,7 +959,7 @@ export default function ExposurePage() {
       {/* Only a GENUINE zero shows the "start drafting" empty state. While the
           server is still (re)building a snapshot, `isBuilding` suppresses it so
           a drafter never sees a false "you have no teams". */}
-      {totalDrafts === 0 && !exposureQuery.isValidating && !isBuilding && (
+      {totalDrafts === 0 && !fieldView && !exposureQuery.isValidating && !isBuilding && (
         <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] px-6 py-16 text-center">
           <div className="text-4xl mb-4">&#x1F4CA;</div>
           <p className="text-white/50 font-medium mb-2">No exposure data yet</p>

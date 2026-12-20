@@ -67,9 +67,11 @@ export async function GET(req: Request) {
   }).sort((a, b) => b.drafts - a.drafts);
   // Field ownership: share of ALL alive playoff teams holding each player (Discord ask 2026-12-19) — one saved summary.
   let fieldTeams = 0;
+  // Every player's count across the whole alive field, most owned first (Vertig0 2026-12-19) — same saved summary, no extra reads.
+  let fieldAll: Array<[string, number]> = [];
   try {
     const f = await readField(db, currentGameweek());
-    if (f) { fieldTeams = f.teams; for (const e of exposures as Array<{ teamPosition: string; fieldCount?: number; field?: number }>) { const n = f.counts[e.teamPosition] ?? 0; e.fieldCount = n; e.field = Math.round((n / f.teams) * 100); } }
+    if (f) { fieldTeams = f.teams; fieldAll = Object.entries(f.counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); for (const e of exposures as Array<{ teamPosition: string; fieldCount?: number; field?: number }>) { const n = f.counts[e.teamPosition] ?? 0; e.fieldCount = n; e.field = Math.round((n / f.teams) * 100); } }
   } catch { /* field share is optional */ }
   // This week's games (name, state, kickoff) so the page can group exposure by game — "what do I root for tonight".
   let games: Array<{ name: string; state: string; date: string }> = [];
@@ -77,5 +79,5 @@ export async function GET(req: Request) {
     const st = (await db.doc(`stats/${currentGameweek()}`).get()).data() as { games?: Array<{ name?: string; state?: string; date?: string }> } | undefined;
     games = (st?.games ?? []).map((g) => ({ name: String(g.name ?? ''), state: String(g.state ?? ''), date: String(g.date ?? '') })).filter((g) => g.name);
   } catch { /* by-game view is optional */ }
-  return json({ live: true, username: '', totalDrafts: teams, exposures, games, fieldTeams }, { status: 200, headers });
+  return json({ live: true, username: '', totalDrafts: teams, exposures, games, fieldTeams, fieldAll }, { status: 200, headers });
 }
