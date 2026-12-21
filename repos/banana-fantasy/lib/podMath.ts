@@ -56,10 +56,15 @@ export function canFinishAhead(a: PodMathRow, b: PodMathRow): boolean {
 export function needsFrom(a: PodMathRow, b: PodMathRow): { player: string; score: number } | null {
   let best: { player: string; score: number } | null = null;
   for (const p of leftOf(a)) {
-    for (let y = p.score; y <= p.score + HIGH + 1e-9; y += 0.1) {
-      const v = Math.round(y * 10) / 10; const o = new Map([[p.player, v]]);
-      if (lineupTotal(a.lineup, o) > lineupTotal(b.lineup, o) + 1e-9) { if (!best || v < best.score) best = { player: p.player, score: v }; break; }
-    }
+    // a's edge over b never shrinks-then-grows as this one player scores more (each side just adds what he scores above
+    // its own threshold), so if the top of the range doesn't do it nothing does, and otherwise we can halve our way down.
+    const ahead = (v: number) => { const o = new Map([[p.player, v]]); return lineupTotal(a.lineup, o) > lineupTotal(b.lineup, o) + 1e-9; };
+    const lo0 = Math.round(p.score * 10); const hi0 = lo0 + HIGH * 10;      // tenths of a point
+    if (!ahead(hi0 / 10)) continue;
+    let lo = lo0, hi = hi0;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (ahead(mid / 10)) hi = mid; else lo = mid + 1; }
+    const v = lo / 10;
+    if (!best || v < best.score) best = { player: p.player, score: v };
   }
   return best;
 }
@@ -87,9 +92,12 @@ export function podOutlook(me: PodMathRow, rows: PodMathRow[], advance: number):
   };
 }
 
-/** True once every team in the pod is down to its last few players (and someone still has one) — the only time these lines are short enough to be useful. */
+/**
+ * True once the week is down to its last game or two: someone still has a player to come, and no team has more than
+ * one game's worth (7 = every slot of a single NFL team). Earlier than that there are too many combinations to sum up.
+ */
 export function isLateWeek(rows: PodMathRow[], started: boolean): boolean {
-  return started && rows.length > 0 && rows.every((r) => leftOf(r).length <= 4) && rows.some((r) => leftOf(r).length > 0);
+  return started && rows.length > 0 && rows.every((r) => leftOf(r).length <= 7) && rows.some((r) => leftOf(r).length > 0);
 }
 
 export interface PodVerdict { status: 'clinched' | 'out' | 'open'; line: string }

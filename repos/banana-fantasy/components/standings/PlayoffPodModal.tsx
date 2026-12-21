@@ -5,7 +5,7 @@ import { usePlayoffPod } from '@/hooks/usePlayoffs';
 import { useDraftRoomUsers } from '@/hooks/useDraftRoomUsers';
 import { bananaPlaceholderName } from '@/utils/helpers';
 import { AvatarWithBadge } from '@/components/badges/AvatarWithBadge';
-import { countsAbove, leftOf, podOutlook, type PodMathRow } from '@/lib/podMath';
+import { countsAbove, isLateWeek, leftOf, podOutlook, type PodMathRow } from '@/lib/podMath';
 
 const ROUND_LABEL: Record<number, string> = { 1: 'Week 15 · Playoff Round 1', 2: 'Week 16 · Playoff Round 2' };
 
@@ -18,7 +18,7 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
   // "What has to happen" (Boris 2026-12-21): only once every team is down to its last few players — before that there
   // are too many combinations to say anything useful. Pure math on the rows already loaded (lib/podMath).
   const rows = (data?.rows ?? []) as unknown as PodMathRow[];
-  const lateWeek = !!data?.started && rows.length > 0 && rows.every((r) => leftOf(r).length <= 4) && rows.some((r) => leftOf(r).length > 0);
+  const lateWeek = isLateWeek(rows, !!data?.started);
   const nameOf = (cardId: string) => { const r = data?.rows.find((x) => x.cardId === cardId); const u = r ? users[r.owner.toLowerCase()] : null; return u?.displayName || (r ? bananaPlaceholderName(r.owner) : ''); };
   const leftLabel = (r: PodMathRow) => leftOf(r).map((l) => { const t = countsAbove(r, l.player); return t > 0.05 ? `${l.player} (counts above ${t.toFixed(1)})` : l.player; }).join(', ');
   const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
@@ -105,7 +105,7 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
                     <p className={`text-sm font-medium break-words ${mine ? 'text-banana' : 'text-white'}`}>{u?.displayName || bananaPlaceholderName(r.owner)}{mine && <span className="ml-1.5 text-[10px] text-banana/60">(You)</span>}</p>
                     <p className="text-white/40 text-[11px] break-words">Team #{r.token ?? r.cardId} · {r.leagueName}{r.via === 'wildcard' ? ' · Wildcard' : ''}</p>
                     {/* Late in the week: WHO is left, and the score he must beat before he adds anything. */}
-                    {lateWeek && typeof r.left === 'number' && r.left > 0 && <p className="text-[11px] text-white/60 break-words">Left: <span className="text-white/85">{leftLabel(r as unknown as PodMathRow)}</span></p>}
+                    {lateWeek && typeof r.left === 'number' && r.left > 0 && r.left <= 4 && <p className="text-[11px] text-white/60 break-words">Left: <span className="text-white/85">{leftLabel(r as unknown as PodMathRow)}</span></p>}
                   </div>
                   {typeof r.left === 'number' && r.left > 0 && <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-white/10 text-gray-300 tabular-nums whitespace-nowrap">{r.left} left</span>}
                   <span className="shrink-0 text-right">
