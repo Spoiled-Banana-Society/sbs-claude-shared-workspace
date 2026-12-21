@@ -5,7 +5,7 @@ import { usePlayoffPod } from '@/hooks/usePlayoffs';
 import { useDraftRoomUsers } from '@/hooks/useDraftRoomUsers';
 import { bananaPlaceholderName } from '@/utils/helpers';
 import { AvatarWithBadge } from '@/components/badges/AvatarWithBadge';
-import { countsAbove, isLateWeek, leftOf, podOutlook, type PodMathRow } from '@/lib/podMath';
+import { countsAbove, isLateWeek, leftOf, podOutlook, podVerdict, type PodMathRow } from '@/lib/podMath';
 
 const ROUND_LABEL: Record<number, string> = { 1: 'Week 15 · Playoff Round 1', 2: 'Week 16 · Playoff Round 2' };
 
@@ -22,6 +22,7 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
   const nameOf = (cardId: string) => { const r = data?.rows.find((x) => x.cardId === cardId); const u = r ? users[r.owner.toLowerCase()] : null; return u?.displayName || (r ? bananaPlaceholderName(r.owner) : ''); };
   const leftLabel = (r: PodMathRow) => leftOf(r).map((l) => { const t = countsAbove(r, l.player); return t > 0.05 ? `${l.player} (counts above ${t.toFixed(1)})` : l.player; }).join(', ');
   const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+  const myRows = rows.filter((r) => { const o = data?.rows.find((x) => x.cardId === r.cardId); return !!me && !!o && o.owner.toLowerCase() === me; });
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-label={`Playoff Pod ${pod}`}>
       <div className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-white/10 bg-[#0f0f15] p-5" onClick={(e) => e.stopPropagation()}>
@@ -39,7 +40,26 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
           <p className="text-white/40 text-sm py-8 text-center">Couldn’t load this pod. Close and try again.</p>
         ) : (
           <>
-          {lateWeek && rows.filter((r) => { const o = data.rows.find((x) => x.cardId === r.cardId); return !!me && !!o && o.owner.toLowerCase() === me; }).slice(0, 2).map((mineRow) => {
+          {/* Two or more of your teams in this pod: ONE compact box, a line per team (the same short verdicts as My Pods),
+              so the standings stay near the top instead of sitting under a stack of boxes (AceJohn, Pod 3, 2026-12-21). */}
+          {lateWeek && myRows.length > 1 && (
+            <div className="mb-3 rounded-xl border border-banana/25 bg-banana/[0.05] px-3.5 py-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-banana/80">What has to happen</p>
+              <div className="mt-1.5 divide-y divide-white/[0.06]">
+                {myRows.map((r) => {
+                  const v = podVerdict(r, rows, data.advance ?? 2); const league = data.rows.find((x) => x.cardId === r.cardId)?.leagueName ?? '';
+                  return (
+                    <div key={r.cardId} className="py-1.5">
+                      <p className="text-[13px] font-semibold text-white">{league} <span className="text-white/45 font-normal">· {ord(r.rank)} · {r.score.toFixed(2)}</span></p>
+                      <p className={`text-[12px] font-medium break-words ${v.status === 'clinched' ? 'text-green-400' : v.status === 'out' ? 'text-white/40' : 'text-white/85'}`}>{v.line}</p>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-[10px] leading-snug text-white/35">Each line assumes nothing else changes. Tap a team below for its lineup.</p>
+            </div>
+          )}
+          {lateWeek && myRows.length === 1 && myRows.map((mineRow) => {
             const adv = data.advance ?? 2; const o = podOutlook(mineRow, rows, adv); const mineLeft = leftOf(mineRow);
             // Only threats that could really happen: one player needing 40+ is not worth a line.
             const threats = o.threats.filter((t) => (t.need ? t.need.score <= 40 : t.back <= 30)).sort((a, b) => a.back - b.back);
