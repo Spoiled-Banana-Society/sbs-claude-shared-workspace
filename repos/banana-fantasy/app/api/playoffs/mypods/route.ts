@@ -11,10 +11,11 @@ import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
 import { rosterTeam, teamsLeftFor } from '@/lib/playersLeft';
 import { readPodSnaps, versionedCache } from '@/lib/playoffStandings';
 import { gameweekString } from '@/lib/season';
+import { isLateWeek, podVerdict, type PodMathRow } from '@/lib/podMath';
 
 export const dynamic = 'force-dynamic';
 
-export interface MyPodTeam { cardId: string; teamNumber: string; leagueName: string; level: string; rank: number; score: number; advancing: boolean; left: number | null }
+export interface MyPodTeam { cardId: string; teamNumber: string; leagueName: string; level: string; rank: number; score: number; advancing: boolean; left: number | null; /** late in the week: one line on what has to happen (lib/podMath) */ verdict?: { status: 'clinched' | 'out' | 'open'; line: string } }
 export interface MyPod { round: number; pod: number; gameweek: string; started: boolean; advance: number; second: number; third: number; teams: MyPodTeam[] }
 
 export async function GET(req: Request) {
@@ -50,8 +51,11 @@ export async function GET(req: Request) {
         for (const n of nums) {
           const s = snaps.get(n); if (!s || !s.rows.length) { ok = false; break; }
           seen.add(s.v);
+          // One-line "what has to happen" per team, once the pod is down to its last few players. Never allowed to break the list.
+          const verdicts = new Map<string, MyPodTeam['verdict']>();
+          try { const mr = s.rows as unknown as PodMathRow[]; if (isLateWeek(mr, s.started)) for (const r of mr) if (mineIds.has(r.cardId)) verdicts.set(r.cardId, podVerdict(r, mr, s.advance)); } catch { /* list still shows without it */ }
           out.push({ round, pod: n, gameweek: s.gameweek, started: s.started, advance: s.advance, second: s.rows[s.advance - 1]?.score ?? 0, third: s.rows[s.advance]?.score ?? 0,
-            teams: s.rows.filter((r) => mineIds.has(r.cardId)).map((r) => ({ cardId: r.cardId, teamNumber: r.teamNumber, leagueName: r.leagueName, level: r.level, rank: r.rank, score: r.score, advancing: r.advancing, left: r.left })) });
+            teams: s.rows.filter((r) => mineIds.has(r.cardId)).map((r) => ({ cardId: r.cardId, teamNumber: r.teamNumber, leagueName: r.leagueName, level: r.level, rank: r.rank, score: r.score, advancing: r.advancing, left: r.left, ...(verdicts.get(r.cardId) ? { verdict: verdicts.get(r.cardId) } : {}) })) });
         }
         if (!ok) break;
       }

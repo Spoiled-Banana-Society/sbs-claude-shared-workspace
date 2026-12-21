@@ -50,6 +50,7 @@ export function MyPodsModal({ walletAddress, onClose, onOpenPod }: { walletAddre
               <div className="flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5">{tab('cut', 'Closest to the cut')}{tab('pod', 'Pod #')}</div>
             </div>
             {!started && <p className="text-white/35 text-[11px] mb-2">Everyone starts this round at 0. Scores update as games are played.</p>}
+            {rows.some((r) => r.team.verdict) && <p className="text-white/35 text-[11px] mb-2">Each line shows what has to happen, if nothing else changes. Tap a pod for the full picture.</p>}
             <div className="divide-y divide-white/[0.05]">
               {rows.map(({ pod: p, team: t, gap }) => (
                 <button key={t.cardId} type="button" onClick={() => onOpenPod({ round: p.round, pod: p.pod, cardId: t.cardId })} className="w-full flex items-center gap-3 py-2.5 px-1 text-left rounded-lg hover:bg-white/[0.04] transition-colors">
@@ -57,6 +58,8 @@ export function MyPodsModal({ walletAddress, onClose, onOpenPod }: { walletAddre
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-banana">Pod #{p.pod}</p>
                     <p className="text-white/45 text-[11px] break-words">Team #{t.teamNumber} · {t.leagueName}</p>
+                    {/* Late in the week: what has to happen for this team, in one line (same math as the pod view). */}
+                    {t.verdict && <p className={`mt-0.5 text-[12px] font-medium break-words ${t.verdict.status === 'clinched' ? 'text-green-400' : t.verdict.status === 'out' ? 'text-white/35' : 'text-white/85'}`}>{t.verdict.line}</p>}
                   </div>
                   {typeof t.left === 'number' && t.left > 0 && <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-white/10 text-gray-300 tabular-nums whitespace-nowrap">{t.left} left</span>}
                   <div className="text-right shrink-0">

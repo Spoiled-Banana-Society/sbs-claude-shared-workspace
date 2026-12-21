@@ -48,18 +48,20 @@ export function canFinishAhead(a: PodMathRow, b: PodMathRow): boolean {
 }
 
 /**
- * If `a` has exactly ONE player left that `b` doesn't, the score that player needs for `a` to finish ahead of `b`,
- * everything else staying where it is. null = not that simple (several players, or it can't happen that way).
+ * The easiest single-player way for `a` to finish ahead of `b`: for each player `a` still has, the lowest score that
+ * does it with everything else staying where it is. A player BOTH teams have gets the same score on both sides — he
+ * can still decide it, because each team only gains what he scores above the teammate he replaces there.
+ * null = no single player can do it alone.
  */
 export function needsFrom(a: PodMathRow, b: PodMathRow): { player: string; score: number } | null {
-  const inB = new Set(leftOf(b).map((l) => l.player)); const own = leftOf(a).filter((l) => !inB.has(l.player));
-  if (own.length !== 1) return null;
-  const p = own[0]; const bTotal = lineupTotal(b.lineup);
-  for (let y = p.score; y <= p.score + HIGH + 1e-9; y += 0.1) {
-    const v = Math.round(y * 10) / 10;
-    if (lineupTotal(a.lineup, new Map([[p.player, v]])) > bTotal + 1e-9) return { player: p.player, score: v };
+  let best: { player: string; score: number } | null = null;
+  for (const p of leftOf(a)) {
+    for (let y = p.score; y <= p.score + HIGH + 1e-9; y += 0.1) {
+      const v = Math.round(y * 10) / 10; const o = new Map([[p.player, v]]);
+      if (lineupTotal(a.lineup, o) > lineupTotal(b.lineup, o) + 1e-9) { if (!best || v < best.score) best = { player: p.player, score: v }; break; }
+    }
   }
-  return null;
+  return best;
 }
 
 export interface PodOutlook {
@@ -83,4 +85,42 @@ export function podOutlook(me: PodMathRow, rows: PodMathRow[], advance: number):
     threats: threats.map((r) => ({ row: r, back: r2(me.score - r.score), need: needsFrom(r, me), left: leftOf(r).map((l) => l.player) })),
     targets: catchable.map((r) => ({ row: r, back: r2(r.score - me.score), need: needsFrom(me, r) })),
   };
+}
+
+/** True once every team in the pod is down to its last few players (and someone still has one) — the only time these lines are short enough to be useful. */
+export function isLateWeek(rows: PodMathRow[], started: boolean): boolean {
+  return started && rows.length > 0 && rows.every((r) => leftOf(r).length <= 4) && rows.some((r) => leftOf(r).length > 0);
+}
+
+export interface PodVerdict { status: 'clinched' | 'out' | 'open'; line: string }
+const BIG = 40;   // one player needing more than this is not a realistic route
+/**
+ * One short line for a team on My Pods (Boris 2026-12-21 — Kiely was typing these out by hand for 11 pods):
+ * "Clinched" · "Out of reach" · "Out if KC RB1 scores 14.0+" · "In with 18.2+ from KC RB1".
+ * Every number assumes nothing else changes; lines never name other owners, so they need no lookups.
+ */
+export function podVerdict(me: PodMathRow, rows: PodMathRow[], advance: number): PodVerdict {
+  const o = podOutlook(me, rows, advance);
+  if (o.status === 'clinched') return { status: 'clinched', line: 'Clinched' };
+  if (o.status === 'out') return { status: 'out', line: 'Out of reach' };
+  const f = (n: number) => n.toFixed(1);
+  if (me.rank <= advance) {
+    const k = advance - me.rank + 1;                       // teams that must pass me before I drop out
+    const routes = o.threats.filter((t) => t.need && t.need.score <= BIG).sort((a, b) => a.need!.score - b.need!.score);
+    const murky = o.threats.filter((t) => !t.need).length;  // could pass, but not through one player alone
+    if (routes.length + murky < k) return { status: 'open', line: 'Safe barring a 40+ point game against you' };
+    if (routes.length < k) return { status: 'open', line: k === 1 ? 'In the top 2, one team can still pass you' : 'In the top 2 unless two teams pass you' };
+    const pick = routes.slice(0, k); const players = Array.from(new Set(pick.map((t) => t.need!.player)));
+    if (k === 1) return { status: 'open', line: `Out if ${pick[0].need!.player} scores ${f(pick[0].need!.score)}+` };
+    if (players.length === 1) return { status: 'open', line: `Out if ${players[0]} scores ${f(Math.max(...pick.map((t) => t.need!.score)))}+` };
+    return { status: 'open', line: `Out only if ${pick.map((t) => `${t.need!.player} ${f(t.need!.score)}+`).join(' and ')}` };
+  }
+  // Chasing: beating the team in the last advancing spot beats everyone between us too (if nothing else changes).
+  const cut = rows.find((r) => r.rank === advance);
+  if (cut) {
+    const need = needsFrom(me, cut);
+    if (need && need.score <= BIG) return { status: 'open', line: `In with ${f(need.score)}+ from ${need.player}` };
+  }
+  // Mathematically alive, but no single player gets there with a realistic score — keep the line short.
+  return { status: 'open', line: 'Long shot' };
 }
