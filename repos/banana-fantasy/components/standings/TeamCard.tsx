@@ -316,7 +316,9 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
         {actionButtons.map(({ tab, label, icon }) => (
           <button
             key={tab}
-            onClick={() => onOpenModal(league, tab)}
+            // Playoffs (Boris 2026-12-21): for a team in a pod, "Standings" means its PLAYOFF POD. It used to open the old
+            // regular-season league, which reads like the pod (10 teams, "Week 15 · live") and had people thinking their pod place was wrong.
+            onClick={() => (tab === 'standings' && playoff?.kind === 'pod' && onOpenPod ? onOpenPod() : onOpenModal(league, tab))}
             className="relative min-w-0 flex items-center justify-center gap-1 px-1 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.10] border border-white/[0.07] text-white/55 hover:text-white/85 text-xs font-medium transition-colors"
           >
             {icon}

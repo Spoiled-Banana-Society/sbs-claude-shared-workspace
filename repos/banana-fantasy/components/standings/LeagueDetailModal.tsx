@@ -156,7 +156,9 @@ const NUM_ROUNDS = 15;
 export function LeagueDetailModal({ league, initialTab, initialPlayer, walletAddress, imageUrl, gameweek: gameweekProp, onClose }: LeagueDetailModalProps) {
   // Week being viewed — starts at the picked/current week, switchable inside the pod (Boris 2026-09-15:
   // "no way to look back at week 1 results"). Past weeks keep their own scores.
-  const [gameweek, setGameweek] = useState<string>(gameweekProp || currentGameweek());
+  // Playoffs: the league table is regular-season only, so Standings opens on the final week (14), not "Week 15 · live".
+  const playoffsNow = currentWeekNumber() >= 15;
+  const [gameweek, setGameweek] = useState<string>(playoffsNow && initialTab === 'standings' ? '2026REG-14' : (gameweekProp || currentGameweek()));
   const weekNumber = Number(gameweek.match(/(\d+)$/)?.[1]) || currentWeekNumber();
   const maxWeek = currentWeekNumber();
   const gotoWeek = (n: number) => { if (n >= 1 && n <= maxWeek) setGameweek(`2026REG-${String(n).padStart(2, '0')}`); };
@@ -1100,9 +1102,12 @@ export function LeagueDetailModal({ league, initialTab, initialPlayer, walletAdd
               {/* Week switcher — past weeks keep their own standings (Boris 2026-09-15) */}
               <div className="flex items-center justify-between mb-2 px-1">
                 <button onClick={() => gotoWeek(weekNumber - 1)} disabled={weekNumber <= 1} className="text-xs px-2 py-1 rounded-md bg-white/[0.04] text-white/60 hover:text-white disabled:opacity-25">‹ Week {Math.max(1, weekNumber - 1)}</button>
-                <span className="text-sm font-semibold text-white">Week {weekNumber}{weekNumber === maxWeek ? <span className="text-white/40 font-normal"> · live</span> : <span className="text-white/40 font-normal"> · final</span>}</span>
+                <span className="text-sm font-semibold text-white">Week {weekNumber}{weekNumber >= 15 ? <span className="text-white/40 font-normal"> · playoffs</span> : weekNumber === maxWeek ? <span className="text-white/40 font-normal"> · live</span> : <span className="text-white/40 font-normal"> · final</span>}</span>
                 <button onClick={() => gotoWeek(weekNumber + 1)} disabled={weekNumber >= maxWeek} className="text-xs px-2 py-1 rounded-md bg-white/[0.04] text-white/60 hover:text-white disabled:opacity-25">Week {Math.min(maxWeek, weekNumber + 1)} ›</button>
               </div>
+              {playoffsNow && (
+                <p className="mb-2 px-1 text-[11px] leading-relaxed text-white/50">This is the <span className="text-white/75 font-medium">regular-season league</span> (final after Week 14). Playoff standings are in each team&apos;s pod, on the yellow Playoff Pod button.</p>
+              )}
               {rostersLoading ? (
                 <div className="space-y-2">
                   {Array.from({ length: 10 }).map((_, i) => (
