@@ -2154,7 +2154,16 @@ export async function getWithdrawalsByUser(userId: string): Promise<PrizeWithdra
     .where('userId', '==', userId)
     .get();
 
-  return withdrawalsSnap.docs.map((doc) => doc.data() as PrizeWithdrawal);
+  // Only the public fields go to the browser (2026-12-21): the request docs also carry internal admin notes
+  // (payout addresses, contact history) that must never ride along. `userNote` is the one message meant for the requester.
+  return withdrawalsSnap.docs.map((doc) => {
+    const x = doc.data() as PrizeWithdrawal & Record<string, unknown>;
+    const out: PrizeWithdrawal = { id: x.id || doc.id, type: 'withdrawal', userId: x.userId, amount: x.amount, method: x.method, status: x.status, createdAt: x.createdAt };
+    if (x.draftId) out.draftId = x.draftId;
+    if (x.updatedAt) out.updatedAt = x.updatedAt;
+    if (typeof x.userNote === 'string' && x.userNote.trim()) out.userNote = x.userNote;
+    return out;
+  });
 }
 
 export async function getContests(): Promise<Contest[]> {

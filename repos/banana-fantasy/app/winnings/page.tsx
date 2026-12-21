@@ -456,9 +456,17 @@ export default function PrizesPage() {
                 const wds = prizes.filter((p) => p.type === 'withdrawal');
                 const open = wds.filter((p) => { const st = p.status as string; return st === 'pending' || st === 'approved' || st === 'processing'; });
                 const recentPaid = wds.filter((p) => (p.status as string) === 'paid' && !!p.updatedAt && Date.now() - new Date(p.updatedAt).getTime() < 3 * 24 * 3600 * 1000);
+                // A message from the team on an open request (e.g. we couldn't reach them for a payout address) — shown first, in the tracker itself.
+                const actionNote = open.map((p) => (p as { userNote?: string }).userNote).find((n) => !!n) ?? null;
                 const steps = (amount: number, requested: string, paid: string | null) => (
                   <div className="mb-8 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-4 py-4">
                     <p className="text-sm font-medium text-text-primary mb-3">{formatBalance(amount)} withdrawal</p>
+                    {!paid && actionNote && (
+                      <div className="mb-4 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-3">
+                        <p className="text-sm font-semibold text-warning">Action needed</p>
+                        <p className="mt-1 text-[13px] leading-relaxed text-text-primary whitespace-pre-line">{actionNote}</p>
+                      </div>
+                    )}
                     {[
                       { label: 'Requested', state: 'done', note: requested },
                       { label: 'Processing', state: paid ? 'done' : 'now', note: paid ? '' : 'Payouts are processed in batches, typically within 5 business days' },

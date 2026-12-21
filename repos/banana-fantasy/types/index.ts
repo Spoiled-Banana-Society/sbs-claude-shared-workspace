@@ -373,6 +373,8 @@ export interface PrizeWithdrawal {
   status: WithdrawalStatus;
   createdAt: string;
   updatedAt?: string;
+  /** A message from the team shown to the requester on their Winnings page (e.g. "we need a payout address"). Set by hand on the request doc. */
+  userNote?: string;
 }
 
 export type PrizeHistoryItem = PrizeWin | PrizeWithdrawal;
