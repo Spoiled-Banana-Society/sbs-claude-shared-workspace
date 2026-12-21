@@ -7,7 +7,7 @@ import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
 import { getSearchParam, json } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
 import { isWalletAdmin } from '@/lib/adminAllowlist';
-import { readStandings } from '@/lib/playoffStandings';
+import { readStandings, readPublishedStandings, versionedCache } from '@/lib/playoffStandings';
 import { claimPlayoffEntriesForHolder } from '@/lib/playoffOwners';
 import { currentGameweek } from '@/lib/season';
 
@@ -67,9 +67,14 @@ export async function GET(req: Request) {
   // Live pod places from the shared standings summary (one doc read; see lib/playoffStandings).
   // best = this owner's top-scoring team this round and where it ranks among ALL alive teams (the leaderboard only lists the top 200).
   let best: { rank: number; of: number; score: number; leagueName: string } | null = null;
+  const wantV = getSearchParam(req, 'v') || ''; let gotV = '';
   if (meta.exists && entries.length) {
     try {
-      const st = await readStandings(db, currentGameweek());
+      // Snapshot path: the request names a version → use the published summary as-is (it changes together with the pod
+      // snapshots). No published summary → the previous self-refreshing read.
+      const pub = wantV ? await readPublishedStandings(db, currentGameweek()) : null;
+      if (pub) gotV = pub.v;
+      const st = pub ? pub.teams : await readStandings(db, currentGameweek());
       for (const e of entries) { const t = st[e.cardId]; if (t && e.alive && e.pod === t[1] && e.round === t[0]) { e.podRank = t[2]; e.podScore = t[3]; e.podAdvancing = t[4] === 1; e.podStarted = t[5] === 1; e.podLeft = typeof t[6] === 'number' && t[6] >= 0 ? t[6] : null; } }
       const top = entries.filter((e) => e.podStarted && typeof e.podScore === 'number').sort((a, b) => (b.podScore ?? 0) - (a.podScore ?? 0))[0];
       if (top && (top.podScore ?? 0) > 0) {
@@ -80,5 +85,5 @@ export async function GET(req: Request) {
   }
   // KFFL private board: only tells the page whether to show the button; the board itself is auth-gated.
   const kfflMembers = ((meta.data() as { kffl?: { members?: string[] } } | undefined)?.kffl?.members ?? []).map((m) => m.toLowerCase());
-  return json({ live: meta.exists, entries, best, kffl: kfflMembers.includes(wallet) || isWalletAdmin(wallet) }, { status: 200, headers });
+  return json({ live: meta.exists, entries, best, kffl: kfflMembers.includes(wallet) || isWalletAdmin(wallet), ...(gotV ? { v: gotV } : {}) }, { status: 200, headers: wantV && gotV ? { 'cache-control': versionedCache(gotV === wantV) } : headers });
 }

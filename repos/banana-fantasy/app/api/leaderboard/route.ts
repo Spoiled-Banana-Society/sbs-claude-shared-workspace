@@ -1,6 +1,6 @@
 import { rateLimit, RATE_LIMITS } from "@/lib/rateLimit";
 import { scoreCacheControl } from '@/lib/playersLeft';
-import { loadAlive } from '@/lib/playoffStandings';
+import { loadAlive, loadAliveAt, versionedCache } from '@/lib/playoffStandings';
 export const dynamic = "force-dynamic";
 import { json, jsonError, getSearchParam } from '@/lib/api/routeUtils';
 import { resolveHolders } from '@/lib/marketplace/holders';
@@ -57,11 +57,15 @@ export async function GET(req: Request) {
     const db = getAdminFirestore();
     const col = db.collection(`draftTokenLeaderboard/${gameweek}/cards`);
     let docs: FirebaseFirestore.DocumentSnapshot[];
+    const snapV = aliveOnly ? (getSearchParam(req, 'v') || '') : ''; let snapMatch = false;
     if (aliveOnly) {
       // Playoffs section: load exactly the alive teams' cards (by id), rank in memory. Always the full alive field —
       // the old "deeper slice by score" approach returned too few teams once only ~4% of cards were alive (Week 16+).
       // Memoized per instance so level filters / different viewers / pages reuse one load.
-      const all = (await loadAlive(db, gameweek)).docs;
+      // With a snapshot version in the request, load the cards for exactly that version (see "ONE published snapshot").
+      const ld = snapV ? await loadAliveAt(db, gameweek, snapV) : await loadAlive(db, gameweek);
+      snapMatch = !!snapV && ld.token === snapV;
+      const all = ld.docs;
       const pool = level ? all.filter((d) => d.get('Level') === level) : all;
       const noWeek = orderField === 'ScoreWeek' && !pool.some((d) => Number(d.get('ScoreWeek') ?? 0) > 0);
       const f = noWeek ? 'ScoreSeason' : orderField;
@@ -170,7 +174,7 @@ export async function GET(req: Request) {
       r.isCurrentUser = !!me && holder === me;
     }
     // Season 2026-09-10: CDN-cached 5 min per URL (wallet is in the query string, so per-user rows stay per-user).
-    return json(rows, { status: 200, headers: { 'cache-control': scoreCacheControl(anyLive) } });
+    return json(rows, { status: 200, headers: { 'cache-control': snapV ? versionedCache(snapMatch) : scoreCacheControl(anyLive) } });
   } catch (err) {
     console.error('Leaderboard fetch failed:', err);
     return jsonError('Failed to fetch leaderboard', 500);

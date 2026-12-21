@@ -7,6 +7,8 @@ import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
 import { getSearchParam, json, jsonError } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
 import { rosterTeam, scoreCacheControl, weekStatus } from '@/lib/playersLeft';
+import { readPodSnaps, versionedCache } from '@/lib/playoffStandings';
+import { gameweekString } from '@/lib/season';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +22,15 @@ export async function GET(req: Request) {
   const pod = Number(getSearchParam(req, 'pod') || 0);
   if (![1, 2].includes(round) || !Number.isInteger(pod) || pod < 1 || pod > 999) return jsonError('round and pod required', 400);
   const db = getAdminFirestore();
+  // Snapshot path: the request names a version → answer from the published pod snapshot (one read), the same data every
+  // other screen is showing. Anything missing → fall through to the direct calculation below.
+  const v = getSearchParam(req, 'v') || '';
+  if (v) {
+    try {
+      const snap = (await readPodSnaps(db, gameweekString(14 + round), round, [pod])).get(pod);
+      if (snap && snap.rows.length) return json({ round, pod, gameweek: snap.gameweek, started: snap.started, advance: snap.advance, rows: snap.rows, v: snap.v }, { status: 200, headers: { 'cache-control': versionedCache(snap.v === v) } });
+    } catch { /* fall back */ }
+  }
   const podDoc = await db.doc(`playoff_pods/2026-r${round}-${pod}`).get();
   if (!podDoc.exists) return jsonError('pod not found', 404);
   const p = podDoc.data() as { cards?: string[]; gameweek?: string; advance?: number };

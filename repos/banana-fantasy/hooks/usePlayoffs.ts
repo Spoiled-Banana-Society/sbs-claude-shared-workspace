@@ -1,13 +1,14 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useSWRLike } from '@/hooks/useSWRLike';
 import { fetchJson } from '@/lib/appApiClient';
+import { useScoreVersion, useRefetchOnScoreVersion, reportScoreVersion } from '@/hooks/useScoreVersion';
 import type { PlayoffEntry } from '@/app/api/playoffs/mine/route';
 import type { PlayoffPodRow } from '@/app/api/playoffs/pod/route';
 
 export interface PlayoffBest { rank: number; of: number; score: number; leagueName: string }
-interface MineResponse { live: boolean; entries: PlayoffEntry[]; kffl?: boolean; best?: PlayoffBest | null }
+interface MineResponse { live: boolean; entries: PlayoffEntry[]; kffl?: boolean; best?: PlayoffBest | null; v?: string }
 export interface PlayoffLookup {
   /** True only once the server confirmed playoffs exist AND this wallet's list loaded — never guess "eliminated" before that. */
   ready: boolean;
@@ -25,13 +26,16 @@ export function usePlayoffEntries(wallet: string | undefined | null, heldTokens?
   const w = (wallet || '').toLowerCase();
   // Tokens the page knows this wallet holds on-chain — lets a just-bought playoff team attach to its new owner right away.
   const held = useMemo(() => Array.from(new Set((heldTokens ?? []).filter((t) => /^\d{1,11}$/.test(t)))).sort().slice(0, 500).join(','), [heldTokens]);
+  // Snapshot version (shared by all playoff screens): wait for the one tiny check, then ask for that version.
+  const sv = useScoreVersion(); const sent = useRef('');
   const q = useSWRLike<MineResponse | null>(
-    w && heldReady ? `playoffs-mine:${w}:${held || '0'}` : null,
-    ({ signal }) => fetchJson<MineResponse>('/api/playoffs/mine', { signal, query: { wallet: w, ...(held ? { tokens: held } : {}) } }),
+    w && heldReady && sv.ready ? `playoffs-mine:${w}:${held || '0'}` : null,
+    ({ signal }) => { sent.current = sv.on && sv.v ? sv.v : ''; return fetchJson<MineResponse>('/api/playoffs/mine', { signal, query: { wallet: w, ...(held ? { tokens: held } : {}), ...(sv.on && sv.v ? { v: sv.v } : {}) } }).then((r) => { reportScoreVersion(r?.v); return r; }); },
     // Wait for the page's card list before asking, so this stays ONE request per visit (asking first without the
     // tokens and again with them would double it).
-    { enabled: !!w && heldReady, fallbackData: null, revalidateOnFocus: false },
+    { enabled: !!w && heldReady && sv.ready, fallbackData: null, revalidateOnFocus: false },
   );
+  useRefetchOnScoreVersion(sv, q.mutate, sent);
   return useMemo(() => {
     const data = q.data;
     const entries = data?.entries ?? [];
@@ -63,14 +67,16 @@ export function usePlayoffEntries(wallet: string | undefined | null, heldTokens?
   }, [q.data]);
 }
 
-export interface PlayoffPodData { round: number; pod: number; gameweek: string; started: boolean; advance: number; rows: PlayoffPodRow[] }
+export interface PlayoffPodData { round: number; pod: number; gameweek: string; started: boolean; advance: number; rows: PlayoffPodRow[]; v?: string }
 export function usePlayoffPod(round: number | null, pod: number | null): { data: PlayoffPodData | null; loading: boolean } {
-  const key = round && pod ? `playoffs-pod:${round}:${pod}` : null;
+  const sv = useScoreVersion(); const sent = useRef('');
+  const key = round && pod && sv.ready ? `playoffs-pod:${round}:${pod}` : null;
   const q = useSWRLike<PlayoffPodData | null>(
     key,
-    ({ signal }) => fetchJson<PlayoffPodData>('/api/playoffs/pod', { signal, query: { round: String(round), pod: String(pod) } }),
+    ({ signal }) => { sent.current = sv.on && sv.v ? sv.v : ''; return fetchJson<PlayoffPodData>('/api/playoffs/pod', { signal, query: { round: String(round), pod: String(pod), ...(sv.on && sv.v ? { v: sv.v } : {}) } }).then((r) => { reportScoreVersion(r?.v); return r; }); },
     { enabled: !!key, fallbackData: null, revalidateOnFocus: true },
   );
+  useRefetchOnScoreVersion(sv, q.mutate, sent);
   return { data: q.data ?? null, loading: !!key && !q.data };
 }
 
@@ -79,11 +85,13 @@ import type { MyPod as MyPodT } from '@/app/api/playoffs/mypods/route';
 /** Every pod the viewer has a team in, with each team's standing. Fetched only while the My Pods view is open. */
 export function useMyPods(wallet: string | undefined | null, enabled: boolean): { pods: MyPodT[] | null; loading: boolean } {
   const w = (wallet || '').toLowerCase();
-  const key = w && enabled ? `playoffs-mypods:${w}` : null;
-  const q = useSWRLike<{ pods: MyPodT[] } | null>(
+  const sv = useScoreVersion(); const sent = useRef('');
+  const key = w && enabled && sv.ready ? `playoffs-mypods:${w}` : null;
+  const q = useSWRLike<{ pods: MyPodT[]; v?: string } | null>(
     key,
-    ({ signal }) => fetchJson<{ pods: MyPodT[] }>('/api/playoffs/mypods', { signal, query: { wallet: w } }),
+    ({ signal }) => { sent.current = sv.on && sv.v ? sv.v : ''; return fetchJson<{ pods: MyPodT[]; v?: string }>('/api/playoffs/mypods', { signal, query: { wallet: w, ...(sv.on && sv.v ? { v: sv.v } : {}) } }).then((r) => { reportScoreVersion(r?.v); return r; }); },
     { enabled: !!key, fallbackData: null, revalidateOnFocus: true },
   );
+  useRefetchOnScoreVersion(sv, q.mutate, sent);
   return { pods: q.data?.pods ?? null, loading: !!key && !q.data };
 }

@@ -205,7 +205,7 @@ export default function StandingsPage() {
     const e = playoffs.find(nftByLeague.get(l.id)?.tokenId ?? l.tokenId, l.id);
     if (!e || !e.alive || e.stage === 'out') return { kind: 'out' as const, hofTrack: !!e?.hofTrack && !!e?.alive };
     if (e.stage === 'finals') return { kind: 'finals' as const, hofTrack: e.hofTrack };
-    return { kind: 'pod' as const, pod: e.pod, round: e.round, hofTrack: e.hofTrack, cardId: e.cardId, podRank: e.podRank ?? null, podStarted: !!e.podStarted, podAdvancing: !!e.podAdvancing, podLeft: e.podLeft ?? null };
+    return { kind: 'pod' as const, pod: e.pod, round: e.round, hofTrack: e.hofTrack, cardId: e.cardId, podRank: e.podRank ?? null, podScore: e.podScore ?? null, podStarted: !!e.podStarted, podAdvancing: !!e.podAdvancing, podLeft: e.podLeft ?? null };
   }, [playoffs, nftByLeague]);
   const [podView, setPodView] = useState<{ round: number; pod: number; cardId?: string } | null>(null);
   const [hofOpen, setHofOpen] = useState(false);

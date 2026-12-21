@@ -14,6 +14,7 @@ import { HofTrackModal } from '@/components/standings/HofTrackModal';
 import { currentWeekNumber, gameweekString, playoffRoundLabel } from '@/lib/season';
 import { PlayoffPodModal } from '@/components/standings/PlayoffPodModal';
 import { useAuth } from '@/hooks/useAuth';
+import { useScoreVersion, useRefetchOnScoreVersion } from '@/hooks/useScoreVersion';
 
 /** Owner wallet off a global-leaderboard row, whatever the Go API named it. */
 function rowWallet(entry: unknown): string | null {
@@ -97,15 +98,21 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
   const [leagueLookupName, setLeagueLookupName] = useState<string | null>(null);
 
   const cacheKey = `leaderboard:${queryGw}:${level}:${sortField}:${inPlayoffs ? 'alive' : 'all'}`;
-  const { data: entries, isValidating } = useSWRLike<LeaderboardEntry[]>(
+  // Current playoff round: ask for the same snapshot version every other playoff screen is showing, and move with them.
+  const sv = useScoreVersion(); const sentV = React.useRef('');
+  const snapped = inPlayoffs && queryGw === gameweekString(currentWeekNumber()) && sv.on && !!sv.v;
+  const { data: entries, isValidating, mutate: refetchBoard } = useSWRLike<LeaderboardEntry[]>(
     cacheKey,
-    ({ signal }) =>
-      fetchJson<LeaderboardEntry[]>('/api/leaderboard', {
+    ({ signal }) => {
+      sentV.current = snapped ? (sv.v as string) : '';
+      return fetchJson<LeaderboardEntry[]>('/api/leaderboard', {
         signal,
-        query: { gameweek: queryGw, level, orderBy: sortField, limit: '200', ...(inPlayoffs ? { alive: '1' } : {}) },
-      }),
+        query: { gameweek: queryGw, level, orderBy: sortField, limit: '200', ...(inPlayoffs ? { alive: '1' } : {}), ...(snapped ? { v: sv.v as string } : {}) },
+      });
+    },
     { fallbackData: [], persist: true },
   );
+  useRefetchOnScoreVersion({ ...sv, on: snapped }, refetchBoard, sentV);
 
   // Only once real weekly scores exist (Boris 2026-09-15: before the week's first game everyone is 0 and the
   // "top 5" is meaningless). Uses the loaded rows, so it flips on by itself once games start.

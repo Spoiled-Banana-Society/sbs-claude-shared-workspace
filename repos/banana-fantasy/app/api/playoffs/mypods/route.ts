@@ -9,6 +9,8 @@ import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
 import { getSearchParam, json } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
 import { rosterTeam, teamsLeftFor } from '@/lib/playersLeft';
+import { readPodSnaps, versionedCache } from '@/lib/playoffStandings';
+import { gameweekString } from '@/lib/season';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +37,31 @@ export async function GET(req: Request) {
     podKeys.set(`2026-r${round}-${pod}`, { round, pod });
   }
   if (!podKeys.size) return json({ pods: [] }, { status: 200, headers });
+  // Snapshot path: the request names a version → build from the published pod snapshots (one read per pod instead of
+  // ~20), identical to what the pod popup and My Teams show. Any pod missing → the direct calculation below.
+  const v = getSearchParam(req, 'v') || '';
+  if (v) {
+    try {
+      const want = Array.from(podKeys.values()); const out: MyPod[] = []; const seen = new Set<string>(); let ok = true;
+      for (const round of [1, 2]) {
+        const nums = want.filter((k) => k.round === round).map((k) => k.pod);
+        if (!nums.length) continue;
+        const snaps = await readPodSnaps(db, gameweekString(14 + round), round, nums);
+        for (const n of nums) {
+          const s = snaps.get(n); if (!s || !s.rows.length) { ok = false; break; }
+          seen.add(s.v);
+          out.push({ round, pod: n, gameweek: s.gameweek, started: s.started, advance: s.advance, second: s.rows[s.advance - 1]?.score ?? 0, third: s.rows[s.advance]?.score ?? 0,
+            teams: s.rows.filter((r) => mineIds.has(r.cardId)).map((r) => ({ cardId: r.cardId, teamNumber: r.teamNumber, leagueName: r.leagueName, level: r.level, rank: r.rank, score: r.score, advancing: r.advancing, left: r.left })) });
+        }
+        if (!ok) break;
+      }
+      if (ok && out.length && seen.size === 1) {
+        const got = Array.from(seen)[0];
+        out.sort((a, b) => a.round - b.round || a.pod - b.pod);
+        return json({ pods: out, v: got }, { status: 200, headers: { 'cache-control': versionedCache(got === v) } });
+      }
+    } catch { /* fall back */ }
+  }
   const keys = Array.from(podKeys.keys());
   const podDocs = await db.getAll(...keys.map((k) => db.collection('playoff_pods').doc(k)));
   const podCards = new Map<string, { ids: string[]; gw: string; advance: number }>();
