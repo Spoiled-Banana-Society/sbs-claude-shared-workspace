@@ -867,6 +867,7 @@ export default function StandingsPage() {
           onOpenLeagueDetail={handleOpenLeagueFromLookup}
           onOpenKffl={playoffs.kffl ? () => setKfflOpen(true) : undefined}
           myBest={playoffs.ready ? playoffs.best : null}
+          myPodCount={(() => { const p = playoffs.ready ? playoffs.entries.filter((e) => e.alive && !!e.pod) : []; const round = p[0]?.round ?? 0; const r = p.filter((e) => e.round === round); return r.length ? { round, teams: r.length, top: r.filter((e) => !!e.podAdvancing).length } : null; })()}
           onOpenMyPods={playoffs.ready && playoffs.entries.some((e) => e.alive && !!e.pod) ? () => setMyPodsOpen(true) : undefined}
         />
       )}

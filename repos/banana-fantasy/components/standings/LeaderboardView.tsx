@@ -1,6 +1,7 @@
 'use client';
 
 import { MyPodsBanner } from '@/components/standings/MyPodsBanner';
+import { TopPlayersList, type MyPodCount } from '@/components/standings/TopPlayersList';
 import React, { useState, useMemo } from 'react';
 import { formatScore } from '@/lib/formatters';
 import { fetchJson } from '@/lib/appApiClient';
@@ -35,6 +36,8 @@ interface LeaderboardViewProps {
   /** Set only for KFFL members (and admins): shows the private KFFL Playoffs board button in the Playoffs section. */
   onOpenKffl?: () => void;
   /** The signed-in viewer's top-scoring team this playoff round and its rank among all alive teams (the board lists only the top 200). */
+  /** The signed-in viewer's own pod teams this round (total / in a top 2), for their row under Top Players. */
+  myPodCount?: MyPodCount | null;
   myBest?: { rank: number; of: number; score: number; leagueName: string } | null;
 }
 
@@ -71,7 +74,7 @@ const filterPills: { id: LevelFilter; label: string; color: string }[] = [
 
 const PAGE_SIZE = 20;
 
-export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpenLeagueDetail, onOpenMyPods, onOpenKffl, myBest }: LeaderboardViewProps) {
+export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpenLeagueDetail, onOpenMyPods, onOpenKffl, myBest, myPodCount }: LeaderboardViewProps) {
   const [level, setLevel] = useState<LevelFilter>('all');
   // Weekly is the default view (Boris 2026-09-21): the week's race is what people check in-season; Season is the right tab.
   const [sortFieldState, setSortField] = useState<SortField>('WeekScore');
@@ -82,10 +85,13 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
   const [section, setSection] = useState<'playoffs' | 'regular'>('playoffs');
   const inPlayoffs = playoffsOn && section === 'playoffs';
   const inRegular = playoffsOn && section === 'regular';
+  // Playoffs list: every team (default) or one row per person. Pod rounds only; the finals have no top 2.
+  const [who, setWho] = useState<'teams' | 'players'>('teams');
   const sortField: SortField = inPlayoffs ? 'WeekScore' : sortFieldState;
   const propWeek = Number(gameweek.match(/(\d+)$/)?.[1] ?? 0);
   const queryGw = inPlayoffs ? (propWeek >= 15 ? gameweek : gameweekString(currentWeekNumber())) : inRegular ? (propWeek >= 1 && propWeek <= 14 ? gameweek : gameweekString(14)) : gameweek;
   const queryWeek = Number(queryGw.match(/(\d+)$/)?.[1] ?? 0);
+  const playersMode = inPlayoffs && queryWeek < 17 && who === 'players';
   const sectionWeeks = useMemo(() => (weekOptions ?? []).filter((gw) => { const n = Number(gw.match(/(\d+)$/)?.[1] ?? 0); return inPlayoffs ? n >= 15 : inRegular ? n <= 14 : true; }), [weekOptions, inPlayoffs, inRegular]);
   // Weekly overall top-5 are the prize spots (Boris 2026-09-15): $250/$100/$50/$35/$20, weeks 1–14 (mirrors v2_contests/1).
 
@@ -202,7 +208,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
       {podView && <PlayoffPodModal round={podView.round} pod={podView.pod} highlightCardId={podView.cardId} walletAddress={me || null} onClose={() => setPodView(null)} />}
       {/* Filter pills + sort toggle */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div className="flex gap-2">
+        <div className={playersMode ? 'hidden md:flex md:invisible gap-2' : 'flex gap-2'}>
           {filterPills.map((pill) => (
             <button
               key={pill.id}
@@ -291,8 +297,17 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
         </div>
       )}
 
+      {inPlayoffs && queryWeek < 17 && (
+        <div className="mb-5 inline-flex items-center gap-1 bg-white/[0.04] rounded-lg p-0.5">
+          {(['teams', 'players'] as const).map((k) => (
+            <button key={k} type="button" aria-pressed={who === k} onClick={() => setWho(k)} className={`text-xs px-4 py-1.5 rounded-md transition-colors ${who === k ? 'bg-white/15 text-white font-semibold' : 'text-white/50 hover:text-white/70'}`}>{k === 'teams' ? 'Teams' : 'Players'}</button>
+          ))}
+        </div>
+      )}
+      {playersMode && <TopPlayersList gameweek={queryGw} current={queryGw === gameweekString(currentWeekNumber())} me={me} mine={myPodCount} />}
+
       {/* League lookup */}
-      <div className="flex items-center gap-2 mb-5">
+      <div className={`${playersMode ? 'hidden' : 'flex'} items-center gap-2 mb-5`}>
         <div className="relative flex-1 max-w-xs">
           <svg className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-white/30" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
@@ -323,7 +338,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
       </div>
 
       {/* League lookup results */}
-      {leagueLookup && (
+      {leagueLookup && !playersMode && (
         <div className="mb-6">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
@@ -434,7 +449,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
       )}
 
       {/* Global leaderboard (hidden when viewing league lookup) */}
-      {leagueLookup ? null : <>
+      {leagueLookup || playersMode ? null : <>
 
       {/* Loading skeleton */}
       {isValidating && (!entries || entries.length === 0) && (
