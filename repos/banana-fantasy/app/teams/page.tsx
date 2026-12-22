@@ -205,7 +205,7 @@ export default function StandingsPage() {
   const playoffFor = React.useCallback((l: League) => {
     if (!playoffs.ready) return undefined;
     const e = playoffs.find(nftByLeague.get(l.id)?.tokenId ?? l.tokenId, l.id);
-    if (!e || !e.alive || e.stage === 'out') return { kind: 'out' as const, hofTrack: !!e?.hofTrack && !!e?.alive };
+    if (!e || !e.alive || e.stage === 'out') return { kind: 'out' as const, hofTrack: !!e?.hofTrack };   // the HOF race (weeks 15–17) carries on after a team is out of the pods
     if (e.stage === 'finals') return { kind: 'finals' as const, hofTrack: e.hofTrack };
     return { kind: 'pod' as const, pod: e.pod, round: e.round, hofTrack: e.hofTrack, cardId: e.cardId, podRank: e.podRank ?? null, podScore: e.podScore ?? null, podStarted: !!e.podStarted, podAdvancing: !!e.podAdvancing || sv.wild.includes(e.cardId), final: sv.final && !!e.podStarted, podLeft: e.podLeft ?? null };
   }, [playoffs, nftByLeague, sv.wild, sv.final]);
@@ -516,7 +516,7 @@ export default function StandingsPage() {
       <div className="flex flex-wrap items-start justify-between gap-3 mb-8">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            {viewMode === 'myteams' ? 'Teams' : 'Leaderboard'}
+            {viewMode === 'myteams' && (isLoggedIn || authLoading) ? 'Teams' : 'Leaderboard'}
           </h1>
         </div>
         {viewMode !== 'myteams' && isLoggedIn && !promosRetired() && (
