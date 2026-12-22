@@ -4,6 +4,8 @@ import Image from 'next/image';
 import type { MarketplaceTeam } from '@/lib/opensea';
 import { buildTieredDraftPassUrl } from '@/lib/nftCard';
 import { hasSeasonStarted } from '@/lib/draftTypes';
+import { PlayoffStatusTag } from '@/components/marketplace/PlayoffStatusTag';
+import { usePlayoffStatus } from '@/hooks/usePlayoffStatus';
 import { FallbackPassSvg } from './BuyTab';
 
 interface WatchlistItem {
@@ -48,6 +50,7 @@ export function WatchlistTab({
   onGoToSellTab,
   onViewAllTeams,
 }: WatchlistTabProps) {
+  const playoffOf = usePlayoffStatus();
   if (watchlist.length === 0) {
     return (
       <div className="text-center py-20">
@@ -163,6 +166,7 @@ export function WatchlistTab({
                   <p className="font-mono text-[10.5px] text-text-muted truncate">{team.fillingWheelLevel ? 'From wheel · filling' : hasSeasonStarted() && team.points > 0 ? `${team.points.toLocaleString()} pts` : team.leagueNumber != null ? `League #${team.leagueNumber}` : 'Not listed'}</p>
                 </>
               )}
+              {team.roster.length > 0 && <PlayoffStatusTag status={playoffOf(team.tokenId)} className="mt-0.5" />}
               {myMadeOffers?.[team.tokenId] != null && (
                 <p className="font-mono text-[10.5px] text-banana font-semibold truncate">
                   Your offer ${myMadeOffers[team.tokenId].toLocaleString(undefined, { maximumFractionDigits: 2 })}

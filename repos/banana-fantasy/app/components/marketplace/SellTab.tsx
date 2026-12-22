@@ -9,6 +9,8 @@ import { isDraftingOpen, hasSeasonStarted } from '@/lib/draftTypes';
 import { SbsPassThumb } from '@/components/marketplace/SbsPassThumb';
 import { FounderTeamBadge } from '@/components/marketplace/FounderTeamBadge';
 import { useFounderTeams } from '@/hooks/useFounderTeams';
+import { PlayoffStatusTag } from '@/components/marketplace/PlayoffStatusTag';
+import { usePlayoffStatus } from '@/hooks/usePlayoffStatus';
 import { buildTieredDraftPassUrl } from '@/lib/nftCard';
 
 type SuccessType = 'buy' | 'sell' | 'list';
@@ -115,6 +117,7 @@ export function SellTab({
   const [teamSearch, setTeamSearch] = useState('');
   const [leagueSearch, setLeagueSearch] = useState('');
   // Which of my teams came from a Founder Draft (one batched check).
+  const playoffOf = usePlayoffStatus();
   const founderTeamIds = useFounderTeams(
     myNfts.map(t => ({ tokenId: t.tokenId, owner: t.ownerAddress, leagueId: t.leagueId })),
   );
@@ -254,6 +257,7 @@ export function SellTab({
                           ? `From wheel · Filling${typeof team.lobbyCount === 'number' ? ` ${team.lobbyCount}/10` : ''}`
                           : hasSeasonStarted() && team.points > 0 ? `${team.points.toLocaleString()} pts` : team.leagueNumber != null ? `League #${team.leagueNumber}` : 'Not listed'}
                       </p>
+                      {team.roster.length > 0 && <PlayoffStatusTag status={playoffOf(team.tokenId)} className="mt-0.5" />}
                       {/* Best offer — only for LISTED teams; fetching offers per
                           card for every owned team flooded the rate limiter. */}
                       {team.orderHash && <SellTabOfferBadge tokenId={team.tokenId} />}

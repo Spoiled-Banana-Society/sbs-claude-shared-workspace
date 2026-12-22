@@ -11,6 +11,8 @@ import { MultiChipSearch } from '@/components/ui/MultiChipSearch';
 import { PaymentMethodSquares } from '@/components/marketplace/PaymentMethodSquares';
 import { FounderTeamBadge } from '@/components/marketplace/FounderTeamBadge';
 import { useFounderTeams } from '@/hooks/useFounderTeams';
+import { PlayoffStatusTag } from '@/components/marketplace/PlayoffStatusTag';
+import { usePlayoffStatus } from '@/hooks/usePlayoffStatus';
 import { useAuth } from '@/hooks/useAuth';
 
 type ViewFilter = 'listed' | 'all' | 'top' | 'pro' | 'jackpot' | 'hof' | 'passes';
@@ -126,6 +128,7 @@ export function BuyTab({
   const canLoadMore = (viewFilter === 'listed' && hasMore && !listingsLoading) || (viewFilter !== 'listed' && allNftsHasMore && !allNftsLoading);
   const sweepTeams = deduplicatedTeams.filter(team => sweepSelected.has(team.tokenId) && team.price != null);
   // Which of the shown teams came from a Founder Draft (one batched check).
+  const playoffOf = usePlayoffStatus();
   const founderTeamIds = useFounderTeams(
     deduplicatedTeams.map(t => ({ tokenId: t.tokenId, owner: t.ownerAddress, leagueId: t.leagueId })),
   );
@@ -185,7 +188,7 @@ export function BuyTab({
               value={leagueFilter ?? ''}
               onChange={(e) => onSetLeagueFilter(e.target.value ? Number(e.target.value) : null)}
               placeholder="League #"
-              className="flex-1 sm:flex-none sm:w-28 px-3 py-1.5 rounded-lg bg-bg-primary border border-bg-tertiary text-sm font-mono text-text-primary placeholder:text-text-muted focus:border-banana outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="flex-1 min-w-0 sm:flex-none sm:w-28 px-3 py-1.5 rounded-lg bg-bg-primary border border-bg-tertiary text-sm font-mono text-text-primary placeholder:text-text-muted focus:border-banana outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
             <input
               type="number"
@@ -193,12 +196,12 @@ export function BuyTab({
               value={teamFilter ?? ''}
               onChange={(e) => onSetTeamFilter(e.target.value ? Number(e.target.value) : null)}
               placeholder="Team #"
-              className="flex-1 sm:flex-none sm:w-28 px-3 py-1.5 rounded-lg bg-bg-primary border border-bg-tertiary text-sm font-mono text-text-primary placeholder:text-text-muted focus:border-banana outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="flex-1 min-w-0 sm:flex-none sm:w-28 px-3 py-1.5 rounded-lg bg-bg-primary border border-bg-tertiary text-sm font-mono text-text-primary placeholder:text-text-muted focus:border-banana outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {/* Look up any user's teams (by username or wallet). */}
           <Link
             href="/u"
@@ -361,6 +364,7 @@ export function BuyTab({
                       <p className="font-mono text-[10.5px] text-text-muted truncate">{team.fillingWheelLevel ? 'From wheel · filling' : hasSeasonStarted() && team.points > 0 ? `${team.points.toLocaleString()} pts` : team.leagueNumber != null ? `League #${team.leagueNumber}` : 'Not listed'}</p>
                     </>
                   )}
+                  {team.roster.length > 0 && <PlayoffStatusTag status={playoffOf(team.tokenId)} className="mt-0.5" />}
                   {myMadeOffers?.[team.tokenId] != null && (
                     <p className="font-mono text-[10.5px] text-banana font-semibold truncate">
                       Your offer ${myMadeOffers[team.tokenId].toLocaleString(undefined, { maximumFractionDigits: 2 })}
@@ -609,7 +613,7 @@ export function BuyTab({
                     <div className="grid grid-cols-3 gap-3 p-4 bg-bg-primary rounded-xl mb-4">
                       <StatSummary label="Points" value={selectedTeam.points.toLocaleString()} />
                       <StatSummary label="Wk Avg" value={String(selectedTeam.weeklyAvg)} valueClassName="text-success" />
-                      <StatSummary label="Playoffs" value={`${selectedTeam.playoffOdds}%`} valueClassName="text-success" />
+                      <StatSummary label="Playoffs" value={(selectedTeam.roster.length > 0 && playoffOf(selectedTeam.tokenId)?.short) || '--'} valueClassName={playoffOf(selectedTeam.tokenId)?.alive ? 'text-success' : 'text-text-muted'} />
                     </div>
                   )}
 

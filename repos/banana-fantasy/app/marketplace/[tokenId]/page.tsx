@@ -14,6 +14,8 @@ import { bananaPlaceholderName } from '@/utils/helpers';
 import { useNftOffers, useTokenSaleHistory, logActivity, notifySeller, notifyOwnerOfOffer, notifyOffererOfAcceptance } from '@/hooks/useMarketplace';
 import { useListTeam } from '@/hooks/useListTeam';
 import { useFounderTeams } from '@/hooks/useFounderTeams';
+import { PlayoffStatusTag } from '@/components/marketplace/PlayoffStatusTag';
+import { usePlayoffStatus } from '@/hooks/usePlayoffStatus';
 import { useNotifications } from '@/components/NotificationCenter';
 import { SbsPassThumb } from '@/components/marketplace/SbsPassThumb';
 import { PaymentMethodSquares } from '@/components/marketplace/PaymentMethodSquares';
@@ -211,6 +213,7 @@ export default function NftDetailPage() {
 
   const [nft, setNft] = useState<NftDetail | null>(null);
   // Founder-draft team? (one batched check; team leagueId == founder draftId)
+  const playoffOf = usePlayoffStatus();
   const founderTeamIds = useFounderTeams(
     tokenId ? [{ tokenId, owner: nft?.owner ?? null, leagueId: nft?.team?.leagueId ?? null }] : [],
   );
@@ -1333,6 +1336,7 @@ export default function NftDetailPage() {
               )}
             </div>
           </div>
+          {roster.some(r => !!r.value) && <PlayoffStatusTag status={playoffOf(tokenId)} className="mb-3 !text-sm" />}
           <div className="flex flex-wrap items-center gap-2 mb-6">
             {leagueNumber != null && (
               <span className="px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-text-secondary text-xs font-mono">
