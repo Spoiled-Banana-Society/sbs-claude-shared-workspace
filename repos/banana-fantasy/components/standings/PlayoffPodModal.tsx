@@ -12,14 +12,14 @@ const ROUND_LABEL: Record<number, string> = { 1: 'Week 15 · Playoff Round 1', 2
 
 /** A playoff pod: 10 teams, this week's score only, top 2 advance. Opened from a team card on My Teams. */
 export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, onClose }: { round: number; pod: number; highlightCardId?: string | null; walletAddress?: string | null; onClose: () => void }) {
-  const { data, loading } = usePlayoffPod(round, pod); const sv = useScoreVersion(); const final = sv.final && !!data?.started && data.gameweek === sv.gameweek;
+  const { data, loading } = usePlayoffPod(round, pod); const sv = useScoreVersion(); const past = !!data?.past; const final = past || (sv.final && !!data?.started && data.gameweek === sv.gameweek); const wild = past ? data?.wild ?? [] : sv.wild;
   const users = useDraftRoomUsers((data?.rows ?? []).map((r) => r.owner));
   const me = (walletAddress || '').toLowerCase();
   const [open, setOpen] = React.useState<string | null>(null);
   // "What has to happen" (Boris 2026-12-21): only once every team is down to its last few players — before that there
   // are too many combinations to say anything useful. Pure math on the rows already loaded (lib/podMath).
   const rows = (data?.rows ?? []) as unknown as PodMathRow[];
-  const lateWeek = isLateWeek(rows, !!data?.started);
+  const lateWeek = !past && isLateWeek(rows, !!data?.started);
   const nameOf = (cardId: string) => { const r = data?.rows.find((x) => x.cardId === cardId); const u = r ? users[r.owner.toLowerCase()] : null; return u?.displayName || (r ? bananaPlaceholderName(r.owner) : ''); };
   const leftLabel = (r: PodMathRow) => leftOf(r).map((l) => { const t = countsAbove(r, l.player); return t > 0.05 ? `${l.player} (counts above ${t.toFixed(1)})` : l.player; }).join(', ');
   const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
@@ -125,7 +125,7 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
                   <div className="min-w-0 flex-1">
                     <p className={`text-sm font-medium break-words ${mine ? 'text-banana' : 'text-white'}`}>{u?.displayName || bananaPlaceholderName(r.owner)}{mine && <span className="ml-1.5 text-[10px] text-banana/60">(You)</span>}</p>
                     <p className="text-white/40 text-[11px] break-words">Team #{r.token ?? r.cardId} · {r.leagueName}{r.via === 'wildcard' ? ' · Wildcard' : ''}</p>
-                    {final && !r.advancing && sv.wild.includes(r.cardId) && <p className="text-[11px] font-semibold text-green-400">Advanced · Wildcard</p>}
+                    {final && !r.advancing && wild.includes(r.cardId) && <p className="text-[11px] font-semibold text-green-400">Advanced · Wildcard</p>}
                     {/* Late in the week: WHO is left, and the score he must beat before he adds anything. */}
                     {lateWeek && typeof r.left === 'number' && r.left > 0 && r.left <= 4 && <p className="text-[11px] text-white/60 break-words">Left: <span className="text-white/85">{leftLabel(r as unknown as PodMathRow)}</span></p>}
                   </div>

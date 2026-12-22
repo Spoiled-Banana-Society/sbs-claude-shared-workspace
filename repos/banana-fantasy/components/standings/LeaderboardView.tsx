@@ -260,7 +260,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
       )}
       {inPlayoffs && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-white/45"><span className="font-semibold text-white/70">Playoffs · {playoffRoundLabel(queryWeek)} · Week {queryWeek}</span>{queryWeek >= 17 ? '' : sv.final && queryWeek === nowWeek ? ' · Final · top 2 in each pod advanced' : ' · top 2 in each pod advance'}</p>
+          <p className="text-xs text-white/45"><span className="font-semibold text-white/70">Playoffs · {playoffRoundLabel(queryWeek)} · Week {queryWeek}</span>{queryWeek >= 17 ? '' : queryWeek < nowWeek || (sv.final && queryWeek === nowWeek) ? ' · Final · top 2 in each pod advanced' : ' · top 2 in each pod advance'}</p>
           {onOpenKffl && (
             <div className="flex items-center gap-2 shrink-0">
               {onOpenKffl && <button type="button" onClick={onOpenKffl} className="px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border bg-white/[0.03] border-white/[0.12] text-white/80 hover:bg-white/[0.06] transition-all">KFFL Playoffs ›</button>}

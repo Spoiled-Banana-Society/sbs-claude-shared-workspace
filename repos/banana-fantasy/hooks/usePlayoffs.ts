@@ -67,7 +67,7 @@ export function usePlayoffEntries(wallet: string | undefined | null, heldTokens?
   }, [q.data]);
 }
 
-export interface PlayoffPodData { round: number; pod: number; gameweek: string; started: boolean; advance: number; rows: PlayoffPodRow[]; v?: string }
+export interface PlayoffPodData { round: number; pod: number; gameweek: string; started: boolean; advance: number; rows: PlayoffPodRow[]; v?: string; /** a finished round: always final */ past?: boolean; /** finished round: teams that moved on as wildcards */ wild?: string[] }
 export function usePlayoffPod(round: number | null, pod: number | null): { data: PlayoffPodData | null; loading: boolean } {
   const sv = useScoreVersion(); const sent = useRef('');
   const key = round && pod && sv.ready ? `playoffs-pod:${round}:${pod}` : null;

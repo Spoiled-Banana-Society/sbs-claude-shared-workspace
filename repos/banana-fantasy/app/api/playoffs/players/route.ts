@@ -10,7 +10,7 @@ import { getSearchParam, json } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
 import { BOT_COLLECTION } from '@/lib/botMint';
 import { currentGameweek } from '@/lib/season';
-import { readPodSnaps, readPointer, roundOf, scorerState, syncCfg, versionedCache } from '@/lib/playoffStandings';
+import { isPastRound, pastWildcards, readPodSnaps, readPointer, roundOf, scorerState, syncCfg, versionedCache } from '@/lib/playoffStandings';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,7 +43,7 @@ export async function GET(req: Request) {
   const past = gameweek !== currentGameweek();
   const st = past ? null : await scorerState(db, gameweek);
   const final = past || (!!st && !st.running && st.teamsLeft !== null && st.teamsLeft.size === 0);
-  const wild = new Set(final ? (await syncCfg(db)).wild : []);   // wildcards move on too, so a finished round counts them
+  const wild = new Set((await isPastRound(db, gameweek)) ? await pastWildcards(db, gameweek) : final ? (await syncCfg(db)).wild : []);   // wildcards move on too, so a finished round counts them
   const key = `${gameweek}:${ptr.token}:${wild.size}`;
   let data = memo.get(key);
   if (!data) {

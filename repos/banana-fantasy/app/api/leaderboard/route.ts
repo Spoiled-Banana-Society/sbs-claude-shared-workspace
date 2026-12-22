@@ -1,6 +1,6 @@
 import { rateLimit, RATE_LIMITS } from "@/lib/rateLimit";
 import { scoreCacheControl } from '@/lib/playersLeft';
-import { loadAlive, loadAliveAt, versionedCache } from '@/lib/playoffStandings';
+import { isPastRound, loadAlive, loadAliveAt, loadPastRound, roundOf, versionedCache, type PastRound } from '@/lib/playoffStandings';
 export const dynamic = "force-dynamic";
 import { json, jsonError, getSearchParam } from '@/lib/api/routeUtils';
 import { resolveHolders } from '@/lib/marketplace/holders';
@@ -58,14 +58,19 @@ export async function GET(req: Request) {
     const col = db.collection(`draftTokenLeaderboard/${gameweek}/cards`);
     let docs: FirebaseFirestore.DocumentSnapshot[];
     const snapV = aliveOnly ? (getSearchParam(req, 'v') || '') : ''; let snapMatch = false;
+    let past: PastRound | null = null; // a finished playoff round: everyone who played it, with that round's pods
     if (aliveOnly) {
       // Playoffs section: load exactly the alive teams' cards (by id), rank in memory. Always the full alive field —
       // the old "deeper slice by score" approach returned too few teams once only ~4% of cards were alive (Week 16+).
       // Memoized per instance so level filters / different viewers / pages reuse one load.
       // With a snapshot version in the request, load the cards for exactly that version (see "ONE published snapshot").
-      const ld = snapV ? await loadAliveAt(db, gameweek, snapV) : await loadAlive(db, gameweek);
-      snapMatch = !!snapV && ld.token === snapV;
-      const all = ld.docs;
+      let all: FirebaseFirestore.DocumentSnapshot[];
+      if (await isPastRound(db, gameweek)) { past = await loadPastRound(db, gameweek); all = past.docs; }
+      else {
+        const ld = snapV ? await loadAliveAt(db, gameweek, snapV) : await loadAlive(db, gameweek);
+        snapMatch = !!snapV && ld.token === snapV;
+        all = ld.docs;
+      }
       const pool = level ? all.filter((d) => d.get('Level') === level) : all;
       const noWeek = orderField === 'ScoreWeek' && !pool.some((d) => Number(d.get('ScoreWeek') ?? 0) > 0);
       const f = noWeek ? 'ScoreSeason' : orderField;
@@ -149,7 +154,15 @@ export async function GET(req: Request) {
     });
     // Playoffs (2026-12-15): tag each row with its playoff pod / Finals so the board can open the pod.
     try {
-      if (rows.length && (await db.doc('playoff_meta/2026').get()).exists) {
+      if (past) {
+        const pods = past.pods; const round = roundOf(gameweek);
+        for (const row of rows) {
+          const r = row as Row & { playoffStage?: string; playoffPod?: number; playoffRound?: number }; const pod = pods.get(r.cardId);
+          if (pod === undefined) continue;
+          if (pod === null) { r.playoffStage = 'finals'; continue; }
+          r.playoffStage = `round${round}`; r.playoffPod = pod; r.playoffRound = round;
+        }
+      } else if (rows.length && (await db.doc('playoff_meta/2026').get()).exists) {
         const ents = await db.getAll(...rows.map((r) => db.collection('playoff_entries').doc(r.cardId)), { fieldMask: ['stage', 'alive', 'r1Pod', 'r2Pod'] });
         ents.forEach((e, i) => {
           const x = e.data() as { stage?: string; alive?: boolean; r1Pod?: number; r2Pod?: number } | undefined;

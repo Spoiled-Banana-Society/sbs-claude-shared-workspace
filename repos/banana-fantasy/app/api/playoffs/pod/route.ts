@@ -7,7 +7,7 @@ import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
 import { getSearchParam, json, jsonError } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
 import { rosterTeam, scoreCacheControl, weekStatus } from '@/lib/playersLeft';
-import { readPodSnaps, versionedCache } from '@/lib/playoffStandings';
+import { isPastRound, pastWildcards, readPodSnaps, versionedCache } from '@/lib/playoffStandings';
 import { gameweekString } from '@/lib/season';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +25,14 @@ export async function GET(req: Request) {
   // Snapshot path: the request names a version → answer from the published pod snapshot (one read), the same data every
   // other screen is showing. Anything missing → fall through to the direct calculation below.
   const v = getSearchParam(req, 'v') || '';
+  // A finished round (Round 1 once Round 2 is on): always its last published snapshot, marked final, with who moved on as a wildcard.
+  try {
+    const roundGw = gameweekString(14 + round);
+    if (await isPastRound(db, roundGw)) {
+      const [snaps, wild] = await Promise.all([readPodSnaps(db, roundGw, round, [pod]), pastWildcards(db, roundGw)]); const snap = snaps.get(pod);
+      if (snap && snap.rows.length) return json({ round, pod, gameweek: snap.gameweek, started: snap.started, advance: snap.advance, rows: snap.rows, past: true, wild: wild.filter((id) => snap.rows.some((r) => r.cardId === id)) }, { status: 200, headers: { 'cache-control': 'public, max-age=300, s-maxage=3600' } });
+    }
+  } catch { /* fall through */ }
   if (v) {
     try {
       const snap = (await readPodSnaps(db, gameweekString(14 + round), round, [pod])).get(pod);

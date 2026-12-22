@@ -199,6 +199,36 @@ export async function playoffGameweek(db: Firestore): Promise<string> {
   return roundOf(hold) && hold < now ? hold : now;
 }
 
+/** True once the playoff screens have moved on from this pod round (Round 1 after the Round 2 pods exist). */
+export async function isPastRound(db: Firestore, gameweek: string): Promise<boolean> { return roundOf(gameweek) > 0 && gameweek < (await playoffGameweek(db)); }
+
+/** Cards that moved on from a finished round as wildcards (saved for good by the pod advance; `sync.wild` is only for the held round). */
+export async function pastWildcards(db: Firestore, gameweek: string): Promise<string[]> {
+  const x = (await db.doc('playoff_meta/2026').get()).data() as Record<string, { wildcards?: unknown[] } | undefined> | undefined;
+  return (x?.[`round${roundOf(gameweek)}Result`]?.wildcards ?? []).map(String);
+}
+
+/**
+ * The leaderboard of a FINISHED round: everyone who played it (also the teams knocked out since) plus the teams that were
+ * already in the finals then, with the pod they had in THAT round (null = already in the finals). Nothing here changes
+ * once a round is over, so one load per instance is enough. Writes nothing.
+ */
+export interface PastRound { docs: DocumentSnapshot[]; pods: Map<string, number | null> }
+const pastMemo = new Map<string, PastRound>();
+export async function loadPastRound(db: Firestore, gameweek: string): Promise<PastRound> {
+  const hit = pastMemo.get(gameweek); if (hit) return hit;
+  const podKey = `r${roundOf(gameweek)}Pod`;
+  const ents = await db.collection('playoff_entries').select('stage', 'r1Pod', 'r2Pod').get();
+  const pods = new Map<string, number | null>();
+  for (const e of ents.docs) { const pod = Number(e.get(podKey) ?? 0); if (pod) pods.set(e.id, pod); else if (e.get('stage') === 'finals') pods.set(e.id, null); }
+  const ids = Array.from(pods.keys()); const docs: DocumentSnapshot[] = [];
+  for (let i = 0; i < ids.length; i += 300) {
+    const snaps = await db.getAll(...ids.slice(i, i + 300).map((id) => db.collection(`draftTokenLeaderboard/${gameweek}/cards`).doc(id)));
+    for (const sn of snaps) if (sn.exists) docs.push(sn);
+  }
+  const out = { docs, pods }; pastMemo.set(gameweek, out); return out;
+}
+
 export interface ScorerState { /** ms of the last COMPLETED run for this gameweek (0 = none yet) */ doneAt: number; /** a newer run has started and not finished */ running: boolean; live: boolean; teamsLeft: Set<string> | null }
 export async function scorerState(db: Firestore, gameweek: string): Promise<ScorerState> {
   const [hb, ws] = await Promise.all([db.doc('cron_heartbeats/espn-scorer').get(), weekStatus(db, gameweek)]);
