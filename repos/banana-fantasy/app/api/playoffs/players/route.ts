@@ -10,7 +10,7 @@ import { getSearchParam, json } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
 import { BOT_COLLECTION } from '@/lib/botMint';
 import { currentGameweek } from '@/lib/season';
-import { readPodSnaps, readPointer, roundOf, scorerState, versionedCache } from '@/lib/playoffStandings';
+import { readPodSnaps, readPointer, roundOf, scorerState, syncCfg, versionedCache } from '@/lib/playoffStandings';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,7 +43,8 @@ export async function GET(req: Request) {
   const past = gameweek !== currentGameweek();
   const st = past ? null : await scorerState(db, gameweek);
   const final = past || (!!st && !st.running && st.teamsLeft !== null && st.teamsLeft.size === 0);
-  const key = `${gameweek}:${ptr.token}`;
+  const wild = new Set(final ? (await syncCfg(db)).wild : []);   // wildcards move on too, so a finished round counts them
+  const key = `${gameweek}:${ptr.token}:${wild.size}`;
   let data = memo.get(key);
   if (!data) {
     const round = roundOf(gameweek);
@@ -53,7 +54,7 @@ export async function GET(req: Request) {
     snaps.forEach((p) => { if (p.started) started = true; for (const r of p.rows) {
       const o = r.owner.toLowerCase(); if (!o || skip.has(o)) continue;
       const x = by.get(o) ?? { rank: 0, owner: o, top: 0, first: 0, teams: 0 };
-      x.teams++; if (r.advancing) x.top++; if (p.started && r.rank === 1) x.first++; by.set(o, x);
+      x.teams++; if (r.advancing || wild.has(r.cardId)) x.top++; if (p.started && r.rank === 1) x.first++; by.set(o, x);
     } });
     const all = Array.from(by.values()).sort((a, b) => b.top - a.top || b.first - a.first || b.teams - a.teams || a.owner.localeCompare(b.owner));
     const val = (x: TopPlayer) => (started ? x.top : x.teams);

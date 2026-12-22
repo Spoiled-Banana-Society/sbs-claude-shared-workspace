@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { usePlayoffPod } from '@/hooks/usePlayoffs';
+import { useScoreVersion } from '@/hooks/useScoreVersion';
 import { useDraftRoomUsers } from '@/hooks/useDraftRoomUsers';
 import { bananaPlaceholderName } from '@/utils/helpers';
 import { AvatarWithBadge } from '@/components/badges/AvatarWithBadge';
@@ -11,7 +12,7 @@ const ROUND_LABEL: Record<number, string> = { 1: 'Week 15 · Playoff Round 1', 2
 
 /** A playoff pod: 10 teams, this week's score only, top 2 advance. Opened from a team card on My Teams. */
 export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, onClose }: { round: number; pod: number; highlightCardId?: string | null; walletAddress?: string | null; onClose: () => void }) {
-  const { data, loading } = usePlayoffPod(round, pod);
+  const { data, loading } = usePlayoffPod(round, pod); const sv = useScoreVersion(); const final = sv.final && !!data?.started && data.gameweek === sv.gameweek;
   const users = useDraftRoomUsers((data?.rows ?? []).map((r) => r.owner));
   const me = (walletAddress || '').toLowerCase();
   const [open, setOpen] = React.useState<string | null>(null);
@@ -29,11 +30,11 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
         <div className="flex items-start justify-between gap-3 mb-1">
           <div>
             <h2 className="text-white text-lg font-semibold tracking-tight">Playoff Pod #{pod}</h2>
-            <p className="text-white/45 text-xs mt-0.5">{ROUND_LABEL[round] ?? `Round ${round}`} · top {data?.advance ?? 2} advance</p>
+            <p className="text-white/45 text-xs mt-0.5">{ROUND_LABEL[round] ?? `Round ${round}`} · {final ? 'Final' : `top ${data?.advance ?? 2} advance`}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 shrink-0 rounded-full bg-white/[0.06] text-white/60 hover:text-white hover:bg-white/10">✕</button>
         </div>
-        <p className="text-white/35 text-[11px] mb-3">{data && !data.started ? 'Everyone starts this round at 0. Scores update as games are played.' : 'This week’s points only. Green = advancing right now.'} Tap a team to see its lineup.</p>
+        <p className="text-white/35 text-[11px] mb-3">{data && !data.started ? 'Everyone starts this round at 0. Scores update as games are played.' : final ? 'This round is over. Green = advanced.' : 'This week’s points only. Green = advancing right now.'} Tap a team to see its lineup.</p>
         {loading ? (
           <div className="space-y-2">{Array.from({ length: 10 }).map((_, i) => <div key={i} className="h-12 rounded-lg bg-white/[0.03] animate-pulse" />)}</div>
         ) : !data ? (
@@ -114,7 +115,7 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
                 {data.started && r.rank === (data.advance ?? 2) + 1 && (
                   <div className="flex items-center gap-2 py-1.5" aria-hidden="true">
                     <span className="h-px flex-1 bg-green-400/40" />
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-green-400/80">Top {data.advance ?? 2} advance</span>
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-green-400/80">Top {data.advance ?? 2} {final ? 'advanced' : 'advance'}</span>
                     <span className="h-px flex-1 bg-green-400/40" />
                   </div>
                 )}
@@ -124,6 +125,7 @@ export function PlayoffPodModal({ round, pod, highlightCardId, walletAddress, on
                   <div className="min-w-0 flex-1">
                     <p className={`text-sm font-medium break-words ${mine ? 'text-banana' : 'text-white'}`}>{u?.displayName || bananaPlaceholderName(r.owner)}{mine && <span className="ml-1.5 text-[10px] text-banana/60">(You)</span>}</p>
                     <p className="text-white/40 text-[11px] break-words">Team #{r.token ?? r.cardId} · {r.leagueName}{r.via === 'wildcard' ? ' · Wildcard' : ''}</p>
+                    {final && !r.advancing && sv.wild.includes(r.cardId) && <p className="text-[11px] font-semibold text-green-400">Advanced · Wildcard</p>}
                     {/* Late in the week: WHO is left, and the score he must beat before he adds anything. */}
                     {lateWeek && typeof r.left === 'number' && r.left > 0 && r.left <= 4 && <p className="text-[11px] text-white/60 break-words">Left: <span className="text-white/85">{leftLabel(r as unknown as PodMathRow)}</span></p>}
                   </div>

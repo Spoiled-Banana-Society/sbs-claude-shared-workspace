@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useMyPods, type MyPod, type MyPodTeam } from '@/hooks/usePlayoffs';
+import { nextUp, useScoreVersion } from '@/hooks/useScoreVersion';
 
 const ROUND_LABEL: Record<number, string> = { 1: 'Week 15 · Playoff Round 1', 2: 'Week 16 · Playoff Round 2' };
 type Row = { pod: MyPod; team: MyPodTeam; gap: number };
@@ -9,7 +10,7 @@ type Row = { pod: MyPod; team: MyPodTeam; gap: number };
 /** All the viewer's playoff pods in one list: where each team stands and how far it is from the cut line. */
 export function MyPodsModal({ walletAddress, onClose, onOpenPod }: { walletAddress?: string | null; onClose: () => void; onOpenPod: (v: { round: number; pod: number; cardId?: string }) => void }) {
   const { pods, loading } = useMyPods(walletAddress, true);
-  const [sort, setSort] = useState<'cut' | 'pod'>('cut');
+  const [sort, setSort] = useState<'cut' | 'pod'>('cut'); const sv = useScoreVersion(); const wild = (id: string) => sv.wild.includes(id);
   const rows = useMemo(() => {
     const out: Row[] = [];
     for (const p of pods ?? []) for (const t of p.teams) {
@@ -22,7 +23,7 @@ export function MyPodsModal({ walletAddress, onClose, onOpenPod }: { walletAddre
     return out;
   }, [pods, sort]);
   const started = (pods ?? []).some((p) => p.started);
-  const advancing = rows.filter((r) => r.team.advancing).length;
+  const advancing = rows.filter((r) => r.team.advancing || wild(r.team.cardId)).length;
   const round = pods?.[0]?.round ?? 1;
   const tab = (id: 'cut' | 'pod', label: string) => (
     <button type="button" onClick={() => setSort(id)} className={`text-xs px-3 py-1.5 rounded-md transition-colors ${sort === id ? 'bg-white/10 text-white font-semibold' : 'text-white/45 hover:text-white/70'}`}>{label}</button>
@@ -33,7 +34,7 @@ export function MyPodsModal({ walletAddress, onClose, onOpenPod }: { walletAddre
         <div className="flex items-start justify-between gap-3 mb-1">
           <div>
             <h2 className="text-white text-lg font-semibold tracking-tight">My Pods</h2>
-            <p className="text-white/45 text-xs mt-0.5">{ROUND_LABEL[round] ?? `Round ${round}`} · top 2 in each pod advance</p>
+            <p className="text-white/45 text-xs mt-0.5">{ROUND_LABEL[round] ?? `Round ${round}`} · {sv.final ? `Final · ${nextUp(14 + round)}` : 'top 2 in each pod advance'}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 shrink-0 rounded-full bg-white/[0.06] text-white/60 hover:text-white hover:bg-white/10">✕</button>
         </div>
@@ -46,7 +47,7 @@ export function MyPodsModal({ walletAddress, onClose, onOpenPod }: { walletAddre
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 mt-2 mb-2">
-              <p className="text-white/55 text-xs">{rows.length} {rows.length === 1 ? 'team' : 'teams'} in {pods.length} {pods.length === 1 ? 'pod' : 'pods'}{started && <> · <span className="text-green-400 font-semibold">{advancing} advancing right now</span></>}</p>
+              <p className="text-white/55 text-xs">{rows.length} {rows.length === 1 ? 'team' : 'teams'} in {pods.length} {pods.length === 1 ? 'pod' : 'pods'}{started && <> · <span className="text-green-400 font-semibold">{sv.final ? `${advancing} advanced` : `${advancing} advancing right now`}</span></>}</p>
               <div className="flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5">{tab('cut', 'Closest to the cut')}{tab('pod', 'Pod #')}</div>
             </div>
             {!started && <p className="text-white/35 text-[11px] mb-2">Everyone starts this round at 0. Scores update as games are played.</p>}
@@ -58,8 +59,9 @@ export function MyPodsModal({ walletAddress, onClose, onOpenPod }: { walletAddre
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-banana">Pod #{p.pod}</p>
                     <p className="text-white/45 text-[11px] break-words">Team #{t.teamNumber} · {t.leagueName}</p>
+                    {sv.final && p.started && (t.advancing || wild(t.cardId) ? <p className="mt-0.5 text-[12px] font-semibold text-green-400">{t.advancing ? 'Advanced' : 'Advanced · Wildcard'}</p> : <p className="mt-0.5 text-[12px] font-medium text-white/35">Out</p>)}
                     {/* Late in the week: what has to happen for this team, in one line (same math as the pod view). */}
-                    {t.verdict && <p className={`mt-0.5 text-[12px] font-medium break-words ${t.verdict.status === 'clinched' ? 'text-green-400' : t.verdict.status === 'out' ? 'text-white/35' : 'text-white/85'}`}>{t.verdict.line}</p>}
+                    {!sv.final && t.verdict && <p className={`mt-0.5 text-[12px] font-medium break-words ${t.verdict.status === 'clinched' ? 'text-green-400' : t.verdict.status === 'out' ? 'text-white/35' : 'text-white/85'}`}>{t.verdict.line}</p>}
                   </div>
                   {typeof t.left === 'number' && t.left > 0 && <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-white/10 text-gray-300 tabular-nums whitespace-nowrap">{t.left} left</span>}
                   <div className="text-right shrink-0">

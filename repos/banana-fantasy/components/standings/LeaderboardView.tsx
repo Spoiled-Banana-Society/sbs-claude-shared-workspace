@@ -15,7 +15,7 @@ import { HofTrackModal } from '@/components/standings/HofTrackModal';
 import { currentWeekNumber, gameweekString, playoffRoundLabel } from '@/lib/season';
 import { PlayoffPodModal } from '@/components/standings/PlayoffPodModal';
 import { useAuth } from '@/hooks/useAuth';
-import { useScoreVersion, useRefetchOnScoreVersion } from '@/hooks/useScoreVersion';
+import { shownWeek, useScoreVersion, useRefetchOnScoreVersion } from '@/hooks/useScoreVersion';
 
 /** Owner wallet off a global-leaderboard row, whatever the Go API named it. */
 function rowWallet(entry: unknown): string | null {
@@ -88,11 +88,13 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
   // Playoffs list: every team (default) or one row per person. Pod rounds only; the finals have no top 2.
   const [who, setWho] = useState<'teams' | 'players'>('teams');
   const sortField: SortField = inPlayoffs ? 'WeekScore' : sortFieldState;
-  const propWeek = Number(gameweek.match(/(\d+)$/)?.[1] ?? 0);
-  const queryGw = inPlayoffs ? (propWeek >= 15 ? gameweek : gameweekString(currentWeekNumber())) : inRegular ? (propWeek >= 1 && propWeek <= 14 ? gameweek : gameweekString(14)) : gameweek;
+  // A finished round stays on screen until the next pods exist: treat it as the current one, and don't offer the empty next week.
+  const sv = useScoreVersion(); const nowWeek = shownWeek(sv, currentWeekNumber());
+  const propWeek = Math.min(Number(gameweek.match(/(\d+)$/)?.[1] ?? 0), Math.max(nowWeek, 1));
+  const queryGw = inPlayoffs ? gameweekString(propWeek >= 15 ? propWeek : nowWeek) : inRegular ? (propWeek >= 1 && propWeek <= 14 ? gameweek : gameweekString(14)) : gameweek;
   const queryWeek = Number(queryGw.match(/(\d+)$/)?.[1] ?? 0);
   const playersMode = inPlayoffs && queryWeek < 17 && who === 'players';
-  const sectionWeeks = useMemo(() => (weekOptions ?? []).filter((gw) => { const n = Number(gw.match(/(\d+)$/)?.[1] ?? 0); return inPlayoffs ? n >= 15 : inRegular ? n <= 14 : true; }), [weekOptions, inPlayoffs, inRegular]);
+  const sectionWeeks = useMemo(() => (weekOptions ?? []).filter((gw) => { const n = Number(gw.match(/(\d+)$/)?.[1] ?? 0); return inPlayoffs ? n >= 15 && n <= nowWeek : inRegular ? n <= 14 : true; }), [weekOptions, inPlayoffs, inRegular, nowWeek]);
   // Weekly overall top-5 are the prize spots (Boris 2026-09-15): $250/$100/$50/$35/$20, weeks 1–14 (mirrors v2_contests/1).
 
   const [page, setPage] = useState(0);
@@ -105,8 +107,8 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
 
   const cacheKey = `leaderboard:${queryGw}:${level}:${sortField}:${inPlayoffs ? 'alive' : 'all'}`;
   // Current playoff round: ask for the same snapshot version every other playoff screen is showing, and move with them.
-  const sv = useScoreVersion(); const sentV = React.useRef('');
-  const snapped = inPlayoffs && queryGw === gameweekString(currentWeekNumber()) && sv.on && !!sv.v;
+  const sentV = React.useRef('');
+  const snapped = inPlayoffs && queryGw === gameweekString(nowWeek) && sv.on && !!sv.v;
   const { data: entries, isValidating, mutate: refetchBoard } = useSWRLike<LeaderboardEntry[]>(
     cacheKey,
     ({ signal }) => {
@@ -258,7 +260,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
       )}
       {inPlayoffs && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-white/45"><span className="font-semibold text-white/70">Playoffs · {playoffRoundLabel(queryWeek)} · Week {queryWeek}</span>{queryWeek >= 17 ? '' : ' · top 2 in each pod advance'}</p>
+          <p className="text-xs text-white/45"><span className="font-semibold text-white/70">Playoffs · {playoffRoundLabel(queryWeek)} · Week {queryWeek}</span>{queryWeek >= 17 ? '' : sv.final && queryWeek === nowWeek ? ' · Final · top 2 in each pod advanced' : ' · top 2 in each pod advance'}</p>
           {onOpenKffl && (
             <div className="flex items-center gap-2 shrink-0">
               {onOpenKffl && <button type="button" onClick={onOpenKffl} className="px-3 py-1.5 rounded-[10px] text-[12px] font-semibold border bg-white/[0.03] border-white/[0.12] text-white/80 hover:bg-white/[0.06] transition-all">KFFL Playoffs ›</button>}
@@ -304,7 +306,7 @@ export function LeaderboardView({ gameweek, weekOptions, onGameweekChange, onOpe
           ))}
         </div>
       )}
-      {playersMode && <TopPlayersList gameweek={queryGw} current={queryGw === gameweekString(currentWeekNumber())} me={me} mine={myPodCount} />}
+      {playersMode && <TopPlayersList gameweek={queryGw} current={queryGw === gameweekString(nowWeek)} me={me} mine={myPodCount} />}
 
       {/* League lookup */}
       <div className={`${playersMode ? 'hidden' : 'flex'} items-center gap-2 mb-5`}>

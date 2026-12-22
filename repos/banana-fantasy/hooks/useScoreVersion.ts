@@ -13,15 +13,16 @@ import { useEffect, useRef, useSyncExternalStore, type MutableRefObject } from '
  * Render-loop rule (CLAUDE.md): this is a module-level store with ONE interval; nothing here depends on Privy or on any
  * per-render callback, and components only receive stable scalars (ready / on / v).
  */
-export interface ScoreVersion { ready: boolean; on: boolean; v: string | null; live: boolean }
-let state: ScoreVersion = { ready: false, on: false, v: null, live: false };
-const SERVER: ScoreVersion = { ready: false, on: false, v: null, live: false };
+export interface ScoreVersion { ready: boolean; on: boolean; v: string | null; live: boolean; /** round being shown ('' = unknown) — a finished round stays up until the next pods exist */ gameweek: string; /** every game of that round is over */ final: boolean; /** cards moving on as wildcards (only once final) */ wild: string[] }
+const NO_WILD: string[] = [];
+const SERVER: ScoreVersion = { ready: false, on: false, v: null, live: false, gameweek: '', final: false, wild: NO_WILD };
+let state: ScoreVersion = SERVER;
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | null = null;
 let inFlight = false; let lastPoll = 0;
 
 function set(next: ScoreVersion) {
-  if (next.ready === state.ready && next.on === state.on && next.v === state.v && next.live === state.live) return;
+  if (next.ready === state.ready && next.on === state.on && next.v === state.v && next.live === state.live && next.gameweek === state.gameweek && next.final === state.final && next.wild.join() === state.wild.join()) return;
   state = next; listeners.forEach((l) => l());
 }
 
@@ -32,11 +33,11 @@ async function poll() {
   try {
     const res = await fetch('/api/playoffs/version', { signal: ctrl.signal });
     if (!res.ok) throw new Error(String(res.status));
-    const j = (await res.json()) as { on?: boolean; v?: string | null; live?: boolean };
+    const j = (await res.json()) as { on?: boolean; v?: string | null; live?: boolean; gameweek?: string; final?: boolean; wild?: string[] };
     const on = j.on === true && typeof j.v === 'string' && j.v.length > 0;
-    set({ ready: true, on, v: on ? (j.v as string) : null, live: j.live === true });
+    set({ ready: true, on, v: on ? (j.v as string) : null, live: j.live === true, gameweek: on ? String(j.gameweek ?? '') : '', final: on && j.final === true, wild: on && Array.isArray(j.wild) ? j.wild : NO_WILD });
   } catch {
-    if (!state.ready) set({ ready: true, on: false, v: null, live: false });   // first check failed → old path
+    if (!state.ready) set({ ...SERVER, ready: true });   // first check failed → old path
   } finally { clearTimeout(kill); inFlight = false; }
 }
 
@@ -84,3 +85,8 @@ export function useRefetchOnScoreVersion(sv: ScoreVersion, mutate: () => Promise
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [want]);
 }
+
+/** Week number of the playoff round on screen: the held/published round once known, else the season clock's. */
+export function shownWeek(sv: ScoreVersion, clockWeek: number): number { return Number(sv.gameweek.match(/(\d+)$/)?.[1] ?? 0) || clockWeek; }
+/** What a finished round leads to, for "Round 1 final · … · Round 2 pods coming soon". */
+export const nextUp = (week: number): string => (week === 15 ? 'Round 2 pods coming soon' : week === 16 ? 'Finals coming soon' : '');

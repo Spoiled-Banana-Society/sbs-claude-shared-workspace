@@ -1,6 +1,7 @@
 'use client';
 
 import { promosRetired } from '@/lib/draftTypes';
+import { useScoreVersion } from '@/hooks/useScoreVersion';
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import {
@@ -73,7 +74,7 @@ export default function ExposurePage() {
     ({ signal }) => fetchJson<PlayoffExposure>('/api/playoffs/exposure', { signal, query: { wallet: scopeWallet } }),
     { enabled: !!scopeWallet, fallbackData: null, revalidateOnFocus: false },
   );
-  const playoffsLive = !!playoffExposure.data?.live;
+  const playoffsLive = !!playoffExposure.data?.live; const sv = useScoreVersion();
   // During the playoffs the page opens on the teams still alive (Boris 2026-12-19) — that's what people came for; "All teams"
   // stays one tap away. Viewers with no alive teams keep the all-teams view.
   // Playoff view layout: grouped by this week's games (default) or the full list by player.
@@ -367,7 +368,7 @@ export default function ExposurePage() {
           <p className="text-white/40 text-sm">
             {totalDrafts > 0
               ? fieldView ? `Ownership across all ${(playoffExposure.data?.fieldTeams ?? 0).toLocaleString()} teams still alive in the playoffs`
-              : scope === 'playoffs' ? `${totalDrafts} teams still alive · Exposure across your playoff teams only`
+              : scope === 'playoffs' ? sv.final ? `Your ${totalDrafts} playoff teams this round · Round final` : `${totalDrafts} teams still alive · Exposure across your playoff teams only`
               : `${totalDrafts} drafts · Portfolio breakdown across all your teams`
               : isBuilding
                 ? 'Building your exposure…'
@@ -606,7 +607,7 @@ export default function ExposurePage() {
           const side = (team: string) => exposures.filter((e) => gameTeam(e.team) === team && e.drafts > 0).sort((x, y) => y.drafts - x.drafts || POS.indexOf(x.position) - POS.indexOf(y.position));
           return (
             <div className="grid gap-3 lg:grid-cols-2 min-[1800px]:grid-cols-3 items-start">
-              <p className="col-span-full text-[11px] text-white/50 px-1">The number is how many of your {totalDrafts} alive teams have that player.{(playoffExposure.data?.fieldTeams ?? 0) > 0 ? ` "Field" is the share of all ${playoffExposure.data?.fieldTeams?.toLocaleString()} teams still alive that have him.` : ''}</p>
+              <p className="col-span-full text-[11px] text-white/50 px-1">The number is how many of your {totalDrafts} {sv.final ? 'playoff' : 'alive'} teams have that player.{(playoffExposure.data?.fieldTeams ?? 0) > 0 ? ` "Field" is the share of all ${playoffExposure.data?.fieldTeams?.toLocaleString()} teams ${sv.final ? 'in this round' : 'still alive'} that have him.` : ''}</p>
               {/* Root for / against (Boris 2026-12-20): the comparison people were doing by hand — players you hold MORE than the
                   field help you when they score; players the field holds more than you hurt. Games already final are left out. */}
               {(() => {

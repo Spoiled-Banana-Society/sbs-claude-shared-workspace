@@ -34,7 +34,7 @@ interface TeamCardProps {
   /** Move this card's winnings into the owner's Winnings balance. */
   onTransferWinnings?: (league: League) => void | Promise<void>;
   /** Playoff status (2026-12-15). undefined = playoffs not loaded/started → render exactly as before. */
-  playoff?: { kind: 'finals' | 'pod' | 'out'; pod?: number | null; round?: number; hofTrack?: boolean; podRank?: number | null; podScore?: number | null; podStarted?: boolean; podAdvancing?: boolean; podLeft?: number | null } | null;
+  playoff?: { kind: 'finals' | 'pod' | 'out'; pod?: number | null; round?: number; hofTrack?: boolean; podRank?: number | null; podScore?: number | null; podStarted?: boolean; podAdvancing?: boolean; podLeft?: number | null; final?: boolean } | null;
   onOpenPod?: () => void;
 }
 
@@ -273,7 +273,9 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
           {/* Pod teams: this round's score from the same snapshot as the pod place beside it, so the two can never disagree. */}
           <SeasonStat label="Wk Pts" value={playoff?.kind === 'pod' && playoff.podStarted && typeof playoff.podScore === 'number' ? playoff.podScore.toFixed(1) : hasScores ? league.weeklyScore.toFixed(1) : '—'} />
           {/* Alive in a pod: the season total no longer counts — show players still to play this week instead. */}
-          {playoff?.kind === 'pod' && typeof playoff.podLeft === 'number'
+          {playoff?.kind === 'pod' && playoff.final
+            ? <SeasonStat label={playoff.round === 2 ? 'Finals' : 'Round 2'} value={playoff.podAdvancing ? 'In' : 'Out'} tone={playoff.podAdvancing ? 'second' : 'plain'} />
+            : playoff?.kind === 'pod' && typeof playoff.podLeft === 'number'
             ? <SeasonStat label="Left" value={String(playoff.podLeft)} sub={playoff.podLeft === 1 ? 'player' : 'players'} tone={playoff.podLeft > 0 ? 'strong' : 'plain'} />
             : <SeasonStat label="Season" value={hasScores ? league.seasonScore.toFixed(1) : '—'} tone="strong" />}
         </div>

@@ -7,7 +7,7 @@ import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
 import { json } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
 import { currentGameweek } from '@/lib/season';
-import { publishIfNeeded, roundOf, syncCfg } from '@/lib/playoffStandings';
+import { playoffGameweek, publishIfNeeded, roundOf, scorerState, syncCfg } from '@/lib/playoffStandings';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,12 +18,15 @@ export async function GET(req: Request) {
   const off = { on: false, v: null as string | null, live: false, gameweek: '' };
   if (!isFirestoreConfigured()) return json(off, { status: 200, headers });
   try {
-    const gameweek = currentGameweek(); const db = getAdminFirestore();
+    const db = getAdminFirestore(); const gameweek = await playoffGameweek(db);
     if (!roundOf(gameweek)) return json({ ...off, gameweek }, { status: 200, headers });
     const cfg = await syncCfg(db);
     if (!cfg.publish) return json({ ...off, gameweek }, { status: 200, headers });
     const p = await publishIfNeeded(db, gameweek);
-    return json({ on: cfg.on && !!p?.token, v: p?.token ?? null, live: !!p?.live, gameweek, publishedAt: p?.publishedAt ?? null }, { status: 200, headers });
+    // final = every game of this round is over and its last scores are the ones published.
+    const past = gameweek !== currentGameweek(); const st = p?.token && !p.live ? await scorerState(db, gameweek) : null;
+    const final = !!st && st.teamsLeft !== null && st.teamsLeft.size === 0 && (past || (!st.running && p?.doneAt === st.doneAt));
+    return json({ on: cfg.on && !!p?.token, v: p?.token ?? null, live: !!p?.live, gameweek, publishedAt: p?.publishedAt ?? null, final, ...(final && cfg.wild.length ? { wild: cfg.wild } : {}) }, { status: 200, headers });
   } catch {
     return json(off, { status: 200, headers });   // any trouble → screens fall back to their previous path
   }

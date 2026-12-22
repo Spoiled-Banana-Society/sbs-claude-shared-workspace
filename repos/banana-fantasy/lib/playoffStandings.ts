@@ -8,6 +8,7 @@
  */
 import type { Firestore, DocumentSnapshot } from 'firebase-admin/firestore';
 import { rosterTeam, weekStatus } from '@/lib/playersLeft';
+import { currentGameweek } from '@/lib/season';
 
 /** [round, pod, rank, score, advancing (1/0), pod started (1/0), players left (-1 = unknown)] — compact on purpose (≈2,700 teams in one doc). */
 export type StandingTuple = [number, number, number, number, number, number, number?];
@@ -181,14 +182,21 @@ export async function readStandings(db: Firestore, gameweek: string): Promise<Re
  * all change together. Controlled by playoff_meta/sync { publish, on, rev } — no deploy needed to turn it on or off;
  * with it off (or any snapshot missing) every screen uses its previous code path.
  * ──────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
-export interface SyncCfg { publish: boolean; on: boolean; rev: number }
+/** hold = keep every screen on this finished round until the next one is set up (the season clock rolls Tuesday 3 AM MST, before the new pods exist). wild = cards moving on as wildcards. */
+export interface SyncCfg { publish: boolean; on: boolean; rev: number; hold: string; wild: string[] }
 let cfgMemo: { at: number; cfg: SyncCfg } | null = null;
 export async function syncCfg(db: Firestore): Promise<SyncCfg> {
   if (cfgMemo && Date.now() - cfgMemo.at < 20_000) return cfgMemo.cfg;
-  let cfg: SyncCfg = { publish: false, on: false, rev: 0 };
-  try { const x = (await db.doc('playoff_meta/sync').get()).data() as Partial<SyncCfg> | undefined; cfg = { publish: x?.publish === true, on: x?.on === true && x?.publish === true, rev: Number(x?.rev ?? 0) || 0 }; } catch { /* off */ }
+  let cfg: SyncCfg = { publish: false, on: false, rev: 0, hold: '', wild: [] };
+  try { const x = (await db.doc('playoff_meta/sync').get()).data() as Partial<SyncCfg> | undefined; cfg = { publish: x?.publish === true, on: x?.on === true && x?.publish === true, rev: Number(x?.rev ?? 0) || 0, hold: typeof x?.hold === 'string' ? x.hold : '', wild: Array.isArray(x?.wild) ? x.wild.map(String) : [] }; } catch { /* off */ }
   cfgMemo = { at: Date.now(), cfg };
   return cfg;
+}
+
+/** The gameweek the playoff screens show: the clock's week, or the finished round being held until the next pods exist. */
+export async function playoffGameweek(db: Firestore): Promise<string> {
+  const now = currentGameweek(); const { hold } = await syncCfg(db);
+  return roundOf(hold) && hold < now ? hold : now;
 }
 
 export interface ScorerState { /** ms of the last COMPLETED run for this gameweek (0 = none yet) */ doneAt: number; /** a newer run has started and not finished */ running: boolean; live: boolean; teamsLeft: Set<string> | null }
@@ -320,6 +328,9 @@ export async function loadAliveAt(db: Firestore, gameweek: string, token: string
   const load = await freshLoad(db, gameweek);
   const [st, cfg] = await Promise.all([scorerState(db, gameweek), syncCfg(db)]);
   load.token = !st.running && st.doneAt ? tokenOf(st.doneAt, cfg.rev) : '';
+  // A finished round's cards never change again and the scorer has moved on, so its published version is this load's version
+  // (without this, every request for a held round would reload ~5,500 docs).
+  if (!load.token && gameweek !== currentGameweek() && (await readPointer(db, gameweek))?.token === token) load.token = token;
   memo.set(gameweek, load);
   return load;
 }
