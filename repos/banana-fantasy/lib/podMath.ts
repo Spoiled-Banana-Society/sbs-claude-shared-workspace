@@ -103,32 +103,52 @@ export function isLateWeek(rows: PodMathRow[], started: boolean): boolean {
 export interface PodVerdict { status: 'clinched' | 'out' | 'open'; line: string }
 const BIG = 40;   // one player needing more than this is not a realistic route
 /**
- * One short line for a team on My Pods (Boris 2026-12-21 — Kiely was typing these out by hand for 11 pods):
- * "Clinched" · "Out of reach" · "Out if KC RB1 scores 14.0+" · "In with 18.2+ from KC RB1".
+ * EVERY single-player score that moves `me` across the line, everything else staying put: for a team in an advancing spot
+ * the scores that knock it out, for a chasing team the scores that get it in. Each is checked against the WHOLE pod
+ * (a player several teams share lifts all of them), lowest score first. Vertig0, 2026-12-21: the line used to name only
+ * the easiest one, so "Out if NE DST 9.8+" hid that KC RB1 17.4+ knocked him out too.
+ */
+export function crossings(me: PodMathRow, rows: PodMathRow[], advance: number): Array<{ player: string; score: number }> {
+  const inNow = me.rank <= advance; const out: Array<{ player: string; score: number }> = []; const seen = new Set<string>();
+  for (const r of rows) for (const l of leftOf(r)) {
+    if (seen.has(l.player)) continue; seen.add(l.player);
+    // A team's total as this one player's score grows: flat until he beats the teammate he'd replace, then point for point.
+    const lines = rows.map((x) => { const has = x.lineup.some((y) => y.player === l.player && y.toPlay); return { id: x.cardId, base: lineupTotal(x.lineup), from: has ? countsAbove(x, l.player) : Infinity }; });
+    const at = (z: { base: number; from: number }, v: number) => z.base + Math.max(0, v - z.from);
+    const mine = lines.find((z) => z.id === me.cardId); if (!mine) continue;
+    for (let t = Math.max(1, Math.ceil(l.score * 10 - 1e-9)); t <= BIG * 10; t++) {
+      const v = t / 10; const m = at(mine, v); let above = 0;
+      for (const z of lines) if (z !== mine && (inNow ? at(z, v) > m + 1e-6 : at(z, v) >= m - 1e-6)) above++;
+      if (inNow ? above >= advance : above < advance) { out.push({ player: l.player, score: v }); break; }
+    }
+  }
+  return out.sort((a, b) => a.score - b.score);
+}
+/**
+ * One short line for a team on My Pods (Boris 2026-12-21, after Kiely typed these out by hand for 11 pods):
+ * "Clinched" · "Out of reach" · "Out if NE DST 9.8+ or KC RB1 17.4+" · "In with 17.8+ from KC RB1".
  * Every number assumes nothing else changes; lines never name other owners, so they need no lookups.
  */
 export function podVerdict(me: PodMathRow, rows: PodMathRow[], advance: number): PodVerdict {
   const o = podOutlook(me, rows, advance);
   if (o.status === 'clinched') return { status: 'clinched', line: 'Clinched' };
   if (o.status === 'out') return { status: 'out', line: 'Out of reach' };
-  const f = (n: number) => n.toFixed(1);
-  if (me.rank <= advance) {
-    const k = advance - me.rank + 1;                       // teams that must pass me before I drop out
-    const routes = o.threats.filter((t) => t.need && t.need.score <= BIG).sort((a, b) => a.need!.score - b.need!.score);
-    const murky = o.threats.filter((t) => !t.need).length;  // could pass, but not through one player alone
-    if (routes.length + murky < k) return { status: 'open', line: 'Safe barring a 40+ point game against you' };
-    if (routes.length < k) return { status: 'open', line: k === 1 ? 'In the top 2, one team can still pass you' : 'In the top 2 unless two teams pass you' };
-    const pick = routes.slice(0, k); const players = Array.from(new Set(pick.map((t) => t.need!.player)));
-    if (k === 1) return { status: 'open', line: `Out if ${pick[0].need!.player} scores ${f(pick[0].need!.score)}+` };
-    if (players.length === 1) return { status: 'open', line: `Out if ${players[0]} scores ${f(Math.max(...pick.map((t) => t.need!.score)))}+` };
-    return { status: 'open', line: `Out only if ${pick.map((t) => `${t.need!.player} ${f(t.need!.score)}+`).join(' and ')}` };
+  const item = (x: { player: string; score: number }) => `${x.player} ${x.score.toFixed(1)}+`;
+  const list = (xs: Array<{ player: string; score: number }>) => { const a = xs.slice(0, 3).map(item); if (xs.length > 3) a.push('more'); return a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} or ${a[a.length - 1]}`; };
+  const ways = crossings(me, rows, advance);
+  if (me.rank > advance) {
+    if (!ways.length) return { status: 'open', line: 'Long shot' };
+    return { status: 'open', line: ways.length === 1 ? `In with ${ways[0].score.toFixed(1)}+ from ${ways[0].player}` : `In with ${list(ways)}` };
   }
-  // Chasing: beating the team in the last advancing spot beats everyone between us too (if nothing else changes).
-  const cut = rows.find((r) => r.rank === advance);
-  if (cut) {
-    const need = needsFrom(me, cut);
-    if (need && need.score <= BIG) return { status: 'open', line: `In with ${f(need.score)}+ from ${need.player}` };
+  const k = advance - me.rank + 1;                         // teams that must pass me before I drop out
+  if (k === 1 && ways.length) return { status: 'open', line: ways.length === 1 ? `Out if ${ways[0].player} scores ${ways[0].score.toFixed(1)}+` : `Out if ${list(ways)}` };
+  // Two teams have to pass me. Name the closest routes, never "only if": any two of them will do.
+  const routes = o.threats.filter((t) => t.need && t.need.score <= BIG).sort((a, b) => a.need!.score - b.need!.score);
+  const combos = o.threats.filter((t) => !(t.need && t.need.score <= BIG) && t.left.length > 1 && t.back <= 15 * t.left.length).length;
+  if (k > 1 && routes.length === 2 && combos === 0 && !ways.length) return { status: 'open', line: `Out only if ${routes.map((t) => item(t.need!)).join(' and ')}` };
+  if (k > 1 && routes.length + combos >= k) {
+    const close = Array.from(new Map(routes.map((t) => [t.need!.player, t.need!] as const).reverse()).values()).reverse().slice(0, 2);
+    return { status: 'open', line: `Out if two teams pass you${close.length ? `. Closest: ${close.map(item).join(', ')}` : ''}` };
   }
-  // Mathematically alive, but no single player gets there with a realistic score — keep the line short.
-  return { status: 'open', line: 'Long shot' };
+  return { status: 'open', line: combos ? 'Safe unless several players go off against you' : 'Safe barring a 40+ point game against you' };
 }
