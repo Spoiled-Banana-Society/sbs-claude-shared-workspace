@@ -24,7 +24,10 @@ import { logger } from '@/lib/logger';
 import { LOG_SOURCES } from '@/lib/logSources';
 import type { PrizeHistoryItem, PrizeStatus, PrizeWin, PrizeWithdrawal, WithdrawalStatus } from '@/types';
 
-const API_BASE = process.env.NEXT_PUBLIC_SBS_API_URL || '';
+// The configured URL is LAST season's project, which has no prizes endpoint (it answered 404 to every call). That project is
+// being retired (2026-12-23), so don't call it: an unreachable host would be treated as a failure and break Winnings.
+const RAW_API_BASE = process.env.NEXT_PUBLIC_SBS_API_URL || '';
+const API_BASE = RAW_API_BASE.includes('cloudfunctions.net') ? '' : RAW_API_BASE;
 
 async function readErrorMessage(res: Response): Promise<string | null> {
   try {
