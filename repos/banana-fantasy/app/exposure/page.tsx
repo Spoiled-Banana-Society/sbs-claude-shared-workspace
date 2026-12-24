@@ -80,6 +80,7 @@ export default function ExposurePage() {
   // Playoff view layout: grouped by this week's games (default) or the full list by player.
   const [layoutPick, setLayout] = useState<'game' | 'player' | 'field' | null>(null);
   const [fieldPos, setFieldPos] = useState('all');
+  const [crownOpen, setCrownOpen] = useState<string | null>(null);
   const scope: 'all' | 'playoffs' = scopePick ?? (playoffsLive && (playoffExposure.data?.totalDrafts ?? 0) > 0 ? 'playoffs' : 'all');
   const weekGames = playoffExposure.data?.games ?? [];
   const byGame = scope === 'playoffs' && weekGames.length > 0 && (layoutPick ?? 'game') === 'game';
@@ -688,7 +689,7 @@ export default function ExposurePage() {
         {/* Field (playoffs): every player ranked by how many of ALL alive teams have him; "You" = the viewer's own count. */}
         {fieldView && (() => {
           const total = playoffExposure.data?.fieldTeams ?? 0;
-          const mine = new Map(exposures.map((e) => [e.teamPosition, e]));
+          const mine = new Map(exposures.map((e) => [e.teamPosition, e as typeof e & { most?: true }]));
           const base = (pos: string) => pos.replace(/\d+$/, '');
           const rows = fieldAll.map(([key, n], i) => { const [team, position] = key.split(' '); return { key, team, position, n, rank: i + 1, pct: total ? Math.round((n / total) * 100) : 0 }; })
             .filter((r) => fieldPos === 'all' || base(r.position) === fieldPos);
@@ -708,18 +709,29 @@ export default function ExposurePage() {
                 </div>
                 {rows.map((r) => {
                   const me = mine.get(r.key);
+                  // Crown = the viewer has more alive teams with this player than anyone else (ties: nobody). Tap to read it.
+                  const open = !!me?.most && crownOpen === r.key;
                   return (
-                    <div key={r.key} className="grid grid-cols-[26px_92px_1fr_44px_52px] gap-1.5 px-3 sm:px-4 py-2 items-center border-b border-white/[0.03] last:border-0">
+                    <div key={r.key} className="border-b border-white/[0.03] last:border-0">
+                    <div className="grid grid-cols-[26px_92px_1fr_44px_52px] gap-1.5 px-3 sm:px-4 py-2 items-center">
                       <span className="text-white/30 text-xs tabular-nums">{r.rank}</span>
                       <span><span className="inline-flex items-center gap-1.5 text-xs font-bold px-2 py-0.5 rounded" style={{ backgroundColor: posColor(r.position) + '25', color: posColor(r.position) }}>{r.position}<span>{r.team}</span></span></span>
                       <div className="h-2 bg-white/[0.06] rounded-full overflow-hidden"><div className="h-full rounded-full" style={{ width: `${Math.max(2, Math.round((r.pct / top) * 100))}%`, backgroundColor: posColor(r.position) }} /></div>
                       <span className="text-right text-sm font-semibold text-white tabular-nums">{r.pct}%</span>
-                      <span className={`text-right text-xs tabular-nums whitespace-nowrap ${me ? 'text-banana font-semibold' : 'text-white/25'}`}>{me ? `${me.exposure}%` : '—'}</span>
+                      {me?.most ? (
+                        <button type="button" onClick={() => setCrownOpen(open ? null : r.key)} aria-expanded={open} aria-label={`${me.exposure}%, you have the most ${r.position} ${r.team} teams`} className="-my-2 py-2 text-right text-xs tabular-nums whitespace-nowrap text-banana font-semibold">
+                          <span aria-hidden="true" className="text-[11px] mr-0.5">👑</span>{me.exposure}%
+                        </button>
+                      ) : (
+                        <span className={`text-right text-xs tabular-nums whitespace-nowrap ${me ? 'text-banana font-semibold' : 'text-white/25'}`}>{me ? `${me.exposure}%` : '—'}</span>
+                      )}
+                    </div>
+                    {open && me && <p className="px-3 sm:px-4 pb-2.5 text-right text-xs text-white/70">You have more {r.position} {r.team} teams than anyone: {me.drafts}</p>}
                     </div>
                   );
                 })}
               </div>
-              <p className="mt-3 text-[11px] text-white/50 px-1">Field is the share of all {total.toLocaleString()} teams still alive that have that player. You is the share of your own alive teams.</p>
+              <p className="mt-3 text-[11px] text-white/50 px-1">Field is the share of all {total.toLocaleString()} teams still alive that have that player. You is the share of your own alive teams.{rows.some((r) => mine.get(r.key)?.most) ? ' 👑 means you have more teams with that player than anyone else.' : ''}</p>
             </div>
           );
         })()}

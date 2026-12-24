@@ -71,7 +71,7 @@ export async function GET(req: Request) {
   let fieldAll: Array<[string, number]> = [];
   try {
     const f = await readField(db, gw);
-    if (f) { fieldTeams = f.teams; fieldAll = Object.entries(f.counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); for (const e of exposures as Array<{ teamPosition: string; fieldCount?: number; field?: number }>) { const n = f.counts[e.teamPosition] ?? 0; e.fieldCount = n; e.field = Math.round((n / f.teams) * 100); } }
+    if (f) { fieldTeams = f.teams; fieldAll = Object.entries(f.counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); for (const e of exposures as Array<{ teamPosition: string; fieldCount?: number; field?: number; most?: true }>) { const n = f.counts[e.teamPosition] ?? 0; e.fieldCount = n; e.field = Math.round((n / f.teams) * 100); if (f.leaders?.[e.teamPosition] === wallet) e.most = true; } }
   } catch { /* field share is optional */ }
   // Pod rivals: this owner's pod teams vs the OTHER teams in those same pods — that's who they're actually competing
   // with this round (Boris 2026-12-20). One saved doc; null in the finals, where the page falls back to the whole field.

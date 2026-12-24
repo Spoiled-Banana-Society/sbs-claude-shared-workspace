@@ -89,20 +89,36 @@ export async function readPodRosters(db: Firestore, gameweek: string): Promise<P
   catch { try { return saved?.json ? JSON.parse(saved.json) as PodRosters : null; } catch { return null; } }
 }
 
-/** Field ownership: for every player, how many of the teams still alive in the playoffs have him. `teams` = alive teams counted. */
-export interface FieldOwnership { teams: number; counts: Record<string, number> }
+/** Field ownership: for every player, how many of the teams still alive in the playoffs have him. `teams` = alive teams counted.
+ *  `leaders` = the one wallet with the most alive teams holding that player (ties have no leader). Server-side only: the API
+ *  tells a viewer about their OWN lead and never says who leads otherwise (Boris 2026-12-23). */
+export interface FieldOwnership { teams: number; counts: Record<string, number>; leaders?: Record<string, string> }
 
-export function computeField(docs: DocumentSnapshot[]): FieldOwnership {
+export function computeField(docs: DocumentSnapshot[], entries: Map<string, Record<string, unknown>>): FieldOwnership {
   const counts: Record<string, number> = {}; let teams = 0;
+  const byOwner = new Map<string, Map<string, number>>();
   for (const d of docs) {
     const R = ((d.data() ?? {}) as { Roster?: Record<string, Array<{ PlayerId?: string }>> }).Roster ?? {};
     const seen = new Set<string>();
     for (const pos of ['QB', 'RB', 'WR', 'TE', 'DST']) for (const pl of R[pos] ?? []) { const k = String(pl?.PlayerId ?? '').toUpperCase().replace('-', ' ').trim(); if (k.includes(' ')) seen.add(k); }
     if (!seen.size) continue;
     teams++;
-    seen.forEach((k) => { counts[k] = (counts[k] ?? 0) + 1; });
+    const owner = String(entries.get(d.id)?.owner ?? '').toLowerCase();
+    seen.forEach((k) => {
+      counts[k] = (counts[k] ?? 0) + 1;
+      if (!owner) return;
+      const m = byOwner.get(k) ?? new Map<string, number>();
+      m.set(owner, (m.get(owner) ?? 0) + 1);
+      byOwner.set(k, m);
+    });
   }
-  return { teams, counts };
+  const leaders: Record<string, string> = {};
+  byOwner.forEach((m, k) => {
+    let best = 0; let who = '';
+    m.forEach((n, o) => { if (n > best) { best = n; who = o; } else if (n === best) who = ''; });
+    if (who) leaders[k] = who;
+  });
+  return { teams, counts, leaders };
 }
 
 /**
@@ -112,8 +128,8 @@ export function computeField(docs: DocumentSnapshot[]): FieldOwnership {
 export async function readField(db: Firestore, gameweek: string): Promise<FieldOwnership | null> {
   const snap = await db.doc(`playoff_meta/field-${gameweek}`).get();
   const saved = snap.data() as (FieldOwnership & { updatedAt?: unknown }) | undefined;
-  if (saved?.counts && saved.teams > 0 && Date.now() - toMs(saved.updatedAt) < 6 * 3600_000) return { teams: saved.teams, counts: saved.counts };
-  try { const a = await loadAlive(db, gameweek); const f = computeField(a.docs); return f.teams ? f : null; } catch { return saved?.counts ? { teams: saved.teams, counts: saved.counts } : null; }
+  if (saved?.counts && saved.leaders && saved.teams > 0 && Date.now() - toMs(saved.updatedAt) < 6 * 3600_000) return { teams: saved.teams, counts: saved.counts, leaders: saved.leaders };
+  try { const a = await loadAlive(db, gameweek); const f = computeField(a.docs, a.entries); return f.teams ? f : null; } catch { return saved?.counts ? { teams: saved.teams, counts: saved.counts } : null; }
 }
 
 /** Alive teams' scored cards + their playoff entries for a gameweek. Memoized 4 min per instance; saves the standings summary on each fresh load. */
@@ -143,7 +159,7 @@ export async function loadAlive(db: Firestore, gameweek: string): Promise<AliveL
   try {
     const teams = computeStandings(gameweek, docs, entries, teamsLeft);
     if (Object.keys(teams).length && !(await syncCfg(db)).publish) await db.doc(`playoff_meta/standings-${gameweek}`).set({ gameweek, updatedAt: new Date().toISOString(), teams });
-    const field = computeField(docs);
+    const field = computeField(docs, entries);
     if (field.teams) await db.doc(`playoff_meta/field-${gameweek}`).set({ gameweek, updatedAt: new Date().toISOString(), ...field });
     // Keep the pod-roster copy warm from the load we already did (at most twice a day per instance — rosters don't change mid-round).
     if (Date.now() - (podRostersSavedAt.get(gameweek) ?? 0) > 12 * 3600_000) await savePodRosters(db, gameweek, computePodRosters(gameweek, docs, entries));
