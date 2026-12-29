@@ -540,7 +540,7 @@ export default function StandingsPage() {
                         >
                           {/* up/down arrows = "tap to change the order" */}
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4v16" /><path d="M3 8l4-4 4 4" /><path d="M17 20V4" /><path d="M13 16l4 4 4-4" /></svg>
-                          <span className="text-white/40 font-medium">Sort:</span>{sortOrder === 'rank' ? 'Pod place' : sortOrder === 'weekly' ? 'Week score' : sortOrder === 'oldest' ? 'Oldest' : 'Newest'}
+                          <span className="text-white/40 font-medium">Sort:</span>{sortOrder === 'rank' ? (roundWeek >= 17 ? 'Finals place' : 'Pod place') : sortOrder === 'weekly' ? 'Week score' : sortOrder === 'oldest' ? 'Oldest' : 'Newest'}
                         </button>
         )}
         {/* Exposure + Marketplace — on the right of the Teams header, same spot
@@ -905,7 +905,7 @@ export default function StandingsPage() {
           initialPlayer={modalInitialPlayer}
           walletAddress={user?.walletAddress ?? ''}
           imageUrl={nftByLeague.get(modalLeague.id)?.imageUrl ?? null}
-          gameweek={gameweek}
+          gameweek={viewMode === 'myteams' ? currentGameweek : gameweek /* a card on My Teams always opens this week, whatever round was last viewed on the leaderboard */}
           onClose={() => { setModalLeague(null); setModalInitialPlayer(undefined); }}
         />
       )}

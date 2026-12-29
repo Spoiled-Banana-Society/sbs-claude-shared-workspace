@@ -39,3 +39,5 @@ export function ordinal(n: number): string {
   const h = n % 100, d = n % 10;
   return `${n}${h >= 11 && h <= 13 ? 'th' : d === 1 ? 'st' : d === 2 ? 'nd' : d === 3 ? 'rd' : 'th'}`;
 }
+/** "BBB #675 · Team #7593"; a wheel or promo seat with no card number shows just its league, never an internal id. */
+export const teamLine = (leagueName: string, no: string | null | undefined): string => (no && /^\d{1,7}$/.test(no) ? `${leagueName} · Team #${no}` : leagueName);

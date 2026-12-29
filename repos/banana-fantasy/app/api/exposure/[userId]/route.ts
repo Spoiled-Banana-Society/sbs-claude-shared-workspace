@@ -1,5 +1,6 @@
 import { rateLimit, RATE_LIMITS } from "@/lib/rateLimit";
 export const dynamic = "force-dynamic";
+import { waitUntil } from '@vercel/functions';
 import { ApiError } from '@/lib/api/errors';
 import { json, jsonError } from '@/lib/api/routeUtils';
 import { getExposure, recomputeUserExposure } from '@/lib/db';
@@ -56,7 +57,14 @@ export async function GET(req: Request, ctx: { params: { userId: string } }) {
     // same tab once a snapshot exists.
     if (force || !throttled || !existing) {
       await userRef.set({ lastExposureRecomputeAt: new Date().toISOString() }, { merge: true });
-      fresh = await recomputeUserExposure(lower, recomputeDiag);
+      // Drafting is closed, so the saved copy is right except for a team sold since: answer with it now and refresh it
+      // behind the scenes. The rebuild asks the chain and the draft API about every team, and one stuck call used to hold
+      // the page for a minute (2026-12-29).
+      if (existing && !force && !isDraftingOpen()) {
+        waitUntil(recomputeUserExposure(lower, recomputeDiag).catch((err) => { console.error('exposure rebuild failed', err); }));
+      } else {
+        fresh = await recomputeUserExposure(lower, recomputeDiag);
+      }
     }
 
     // Prefer the fresh rebuild; fall back to the last-good snapshot so a

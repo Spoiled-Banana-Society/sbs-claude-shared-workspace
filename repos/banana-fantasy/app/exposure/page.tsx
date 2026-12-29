@@ -95,7 +95,8 @@ export default function ExposurePage() {
   // still failing/ambiguous (a transient hiccup, not a genuine zero). Show a
   // "building…" state instead of the false "no drafts" empty; it resolves live
   // on the next poll (which the hook speeds up while building).
-  const isBuilding = userExposure.building === true && totalDrafts === 0;
+  // Still waiting on the first answer counts too: never say "No draft data yet" while it loads.
+  const isBuilding = totalDrafts === 0 && (userExposure.building === true || (!!scopeUser && scope === 'all' && !exposureQuery.data && !exposureQuery.error));
   const { user } = useAuth();
   const leaguesQuery = useLeagues({ userId: user?.id, status: 'completed' });
   const leagues = leaguesQuery.data ?? [];
@@ -372,7 +373,7 @@ export default function ExposurePage() {
               : scope === 'playoffs' ? sv.final ? `Your ${totalDrafts} playoff teams this round · Round final` : `${totalDrafts} ${totalDrafts === 1 ? 'team' : 'teams'} ${inFinals ? 'in the Finals' : 'still alive'} · Exposure across your playoff teams only`
               : `${totalDrafts} drafts · Portfolio breakdown across all your teams`
               : isBuilding
-                ? 'Building your exposure…'
+                ? 'Loading your exposure…'
                 : 'Draft to start tracking your portfolio exposure'}
           </p>
           {playoffsLive && (
@@ -819,7 +820,7 @@ export default function ExposurePage() {
           <div className="text-center py-12 rounded-xl border border-white/[0.04] bg-white/[0.02]">
             <p className="text-white/40 text-sm">
               {totalDrafts === 0
-                ? (isBuilding ? 'Building your exposure…' : 'No draft data yet')
+                ? (isBuilding ? 'Loading your exposure…' : 'No draft data yet')
                 : 'No positions match your filters'}
             </p>
             {totalDrafts > 0 && !showUndrafted && (

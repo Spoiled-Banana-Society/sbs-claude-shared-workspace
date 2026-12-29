@@ -5,11 +5,11 @@ import { AvatarWithBadge } from '@/components/badges/AvatarWithBadge';
 import { LineupList } from '@/components/standings/LineupList';
 import { useDraftRoomUsers } from '@/hooks/useDraftRoomUsers';
 import { useFinals } from '@/hooks/usePlayoffs';
-import { finalsPrize, money, nextPrizes, ordinal, type FinalsRow } from '@/lib/finals';
+import { finalsPrize, money, nextPrizes, ordinal, teamLine as leagueAndTeam, type FinalsRow } from '@/lib/finals';
 import { bananaPlaceholderName } from '@/utils/helpers';
 
 const MINE_SHOWN = 3;
-const teamLine = (r: FinalsRow) => `${r.leagueName} · Team #${r.teamNumber}`;
+const teamLine = (r: FinalsRow) => leagueAndTeam(r.leagueName, r.teamNumber);
 
 /** Places gained or lost since the last score update. */
 function Move({ n }: { n: number }) {

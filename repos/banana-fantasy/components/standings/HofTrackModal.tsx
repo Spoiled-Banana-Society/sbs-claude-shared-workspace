@@ -7,7 +7,7 @@ import { useDraftRoomUsers } from '@/hooks/useDraftRoomUsers';
 import { bananaPlaceholderName } from '@/utils/helpers';
 import { AvatarWithBadge } from '@/components/badges/AvatarWithBadge';
 import { LineupList } from '@/components/standings/LineupList';
-import { money, ordinal, pointsToPass } from '@/lib/finals';
+import { money, ordinal, pointsToPass, teamLine } from '@/lib/finals';
 import type { HofTrackRow } from '@/app/api/playoffs/hof/route';
 
 interface HofData { live: boolean; started?: boolean; prizes?: number[]; gameweeks: string[]; /** week whose lineups are in the rows */ week?: number; weekStarted?: boolean; rows: HofTrackRow[] }
@@ -61,7 +61,7 @@ export function HofTrackModal({ walletAddress, onClose }: { walletAddress?: stri
                       <p className="flex flex-wrap items-baseline gap-x-2"><span className="text-xl font-extrabold text-white leading-none">{ordinal(r.rank)}</span><span className="text-[13px] text-white/60 tabular-nums">{r.total.toFixed(1)} pts</span>{leftPill(r.left)}</p>
                       {r.rank <= prizes.length && <b className="text-green-400 tabular-nums">{money(prizes[r.rank - 1])}</b>}
                     </div>
-                    <p className="text-[11px] text-white/45 mt-0.5">{r.leagueName} · Team #{r.token ?? r.cardId}{r.finals ? ' · also in the Finals' : ''}</p>
+                    <p className="text-[11px] text-white/45 mt-0.5">{teamLine(r.leagueName, r.token ?? r.cardId)}{r.finals ? ' · also in the Finals' : ''}</p>
                     {needs(r).map((n) => <p key={n.win} className="flex items-center justify-between text-[13px] text-white/75 mt-1"><span>To win <b className="text-green-400">{money(n.win)}</b></span><b className="text-hof tabular-nums">{n.pts.toFixed(1)} pts</b></p>)}
                     {r.rank === 1 && rows[1] && <p className="text-[13px] text-white/75 mt-1">{over ? 'You finished 1st, ' : 'You’re in 1st, '}<b className="text-hof tabular-nums">{(r.total - rows[1].total).toFixed(1)} pts</b> ahead.</p>}
                   </div>
@@ -83,7 +83,7 @@ export function HofTrackModal({ walletAddress, onClose }: { walletAddress?: stri
                   <AvatarWithBadge imageUrl={u?.imageUrl ?? null} alt={u?.displayName || 'player'} size={28} equippedBadge={u?.equippedBadge ?? null} ripeness={u?.ripeness ?? null} showBadge={false} useNextImage={false} />
                   <div className="min-w-0 flex-1">
                     <p className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm font-medium ${isMe ? 'text-banana' : 'text-white'}`}><span className="break-words">{u?.displayName || bananaPlaceholderName(r.owner)}</span>{isMe && <span className="text-[10px] text-banana/60">(You)</span>}{paid && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-hof/15 text-hof">{money(prizes[r.rank - 1])}</span>}{leftPill(r.left)}</p>
-                    <p className="text-white/40 text-[11px] break-words">{r.leagueName} · Team #{r.token ?? r.cardId}</p>
+                    <p className="text-white/40 text-[11px] break-words">{teamLine(r.leagueName, r.token ?? r.cardId)}</p>
                     {data.started && <p className="text-white/35 text-[11px] tabular-nums">{r.weeks.map((w, i) => ({ w, n: 15 + i })).filter((x) => x.n !== data.week || data.weekStarted).filter((x) => x.n <= (data.week ?? 17)).map((x) => `Wk ${x.n} ${x.w.toFixed(1)}`).join(' · ')}</p>}
                   </div>
                   <span className={`shrink-0 text-sm font-semibold tabular-nums ${paid ? 'text-hof' : 'text-white'}`}>{r.total.toFixed(1)}</span>
