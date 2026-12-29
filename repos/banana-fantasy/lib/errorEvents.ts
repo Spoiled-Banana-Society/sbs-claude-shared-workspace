@@ -10,7 +10,13 @@ export interface ErrorEventRecord {
   context?: Record<string, unknown>;
   sessionId?: string;    // debug session — links to v2_debug_events trace
   timestamp: string;     // ISO
+  /** Firestore TTL field: the log deletes itself after this. Must be a Date (stored as a Timestamp); a string never expires. */
+  expireAt?: Date;
 }
+
+const LOG_KEEP_DAYS = 30;
+/** When a log written now should disappear. */
+export const logExpiry = (): Date => new Date(Date.now() + LOG_KEEP_DAYS * 24 * 3600_000);
 
 const COLLECTION = 'v2_error_events';
 
@@ -34,6 +40,7 @@ export async function logErrorEvent(
     const doc: ErrorEventRecord = {
       ...record,
       timestamp: new Date().toISOString(),
+      expireAt: logExpiry(),
     };
     await db.collection(COLLECTION).add(doc);
     return true;
@@ -53,5 +60,5 @@ export async function fetchRecentErrors(limit = 100): Promise<ErrorEventRecord[]
     .orderBy('timestamp', 'desc')
     .limit(Math.min(limit, 500))
     .get();
-  return snap.docs.map((d) => d.data() as ErrorEventRecord);
+  return snap.docs.map((d) => { const { expireAt: _e, ...r } = d.data() as ErrorEventRecord; return r; });
 }

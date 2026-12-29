@@ -6,6 +6,7 @@ import { fetchJson } from '@/lib/appApiClient';
 import { useScoreVersion, useRefetchOnScoreVersion, reportScoreVersion } from '@/hooks/useScoreVersion';
 import type { PlayoffEntry } from '@/app/api/playoffs/mine/route';
 import type { PlayoffPodRow } from '@/app/api/playoffs/pod/route';
+import type { FinalsData } from '@/lib/finals';
 
 export interface PlayoffBest { rank: number; of: number; score: number; leagueName: string }
 interface MineResponse { live: boolean; entries: PlayoffEntry[]; kffl?: boolean; best?: PlayoffBest | null; v?: string }
@@ -78,6 +79,19 @@ export function usePlayoffPod(round: number | null, pod: number | null): { data:
   );
   useRefetchOnScoreVersion(sv, q.mutate, sent);
   return { data: q.data ?? null, loading: !!key && !q.data };
+}
+
+/** The Finals board: all 155 teams, one shared CDN copy, moving together with every other playoff screen. */
+export function useFinals(): { data: FinalsData | null; loading: boolean; live: boolean; final: boolean } {
+  const sv = useScoreVersion(); const sent = useRef('');
+  const key = sv.ready ? 'playoffs-finals' : null;
+  const q = useSWRLike<FinalsData | null>(
+    key,
+    ({ signal }) => { sent.current = sv.on && sv.v ? sv.v : ''; return fetchJson<FinalsData | null>('/api/playoffs/finals', { signal, query: { ...(sv.on && sv.v ? { v: sv.v } : {}) } }).then((r) => { reportScoreVersion(r?.v); return r; }); },
+    { enabled: !!key, fallbackData: null, revalidateOnFocus: true },
+  );
+  useRefetchOnScoreVersion(sv, q.mutate, sent);
+  return { data: q.data ?? null, loading: !q.data && (!key || q.isValidating), live: sv.live, final: sv.final };
 }
 
 export type { MyPod, MyPodTeam } from '@/app/api/playoffs/mypods/route';

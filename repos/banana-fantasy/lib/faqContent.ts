@@ -144,7 +144,7 @@ export function buildFAQSections(clock: SlowClockCopy = LEGACY_SLOW_CLOCK_COPY):
       },
       {
         question: 'How do HOF playoffs work?',
-        answer: 'HOF leagues play the regular tournament like everyone else — the top 2 in your HOF pod (Weeks 1-14) advance to the regular playoffs. On top of that, only the 1st-place team also advances into a separate HOF playoff track (Weeks 15-17, also cumulative) that pays a bonus prize pool on top of the regular tournament prizes.',
+        answer: 'HOF leagues play the regular tournament like everyone else — the top 2 in your HOF league (Weeks 1-14) advance to the regular playoffs. On top of that, only the 1st-place team also gets into the HOF race. The HOF race has no pods: it is one leaderboard, points from Weeks 15, 16 and 17 add up, and the top 3 win a bonus prize on top of the regular tournament prizes. See it at Leaderboard → Playoffs → HOF.',
       },
       {
         question: 'What are the odds of getting a HOF draft?',

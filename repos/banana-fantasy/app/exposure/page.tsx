@@ -74,7 +74,7 @@ export default function ExposurePage() {
     ({ signal }) => fetchJson<PlayoffExposure>('/api/playoffs/exposure', { signal, query: { wallet: scopeWallet } }),
     { enabled: !!scopeWallet, fallbackData: null, revalidateOnFocus: false },
   );
-  const playoffsLive = !!playoffExposure.data?.live; const sv = useScoreVersion();
+  const playoffsLive = !!playoffExposure.data?.live; const sv = useScoreVersion(); const inFinals = sv.gameweek.endsWith('REG-17');
   // During the playoffs the page opens on the teams still alive (Boris 2026-12-19) — that's what people came for; "All teams"
   // stays one tap away. Viewers with no alive teams keep the all-teams view.
   // Playoff view layout: grouped by this week's games (default) or the full list by player.
@@ -368,8 +368,8 @@ export default function ExposurePage() {
           <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1">Exposure</h1>
           <p className="text-white/40 text-sm">
             {totalDrafts > 0
-              ? fieldView ? `Ownership across all ${(playoffExposure.data?.fieldTeams ?? 0).toLocaleString()} teams still alive in the playoffs`
-              : scope === 'playoffs' ? sv.final ? `Your ${totalDrafts} playoff teams this round · Round final` : `${totalDrafts} teams still alive · Exposure across your playoff teams only`
+              ? fieldView ? `Ownership across all ${(playoffExposure.data?.fieldTeams ?? 0).toLocaleString()} ${inFinals ? 'teams in the Finals' : 'teams still alive in the playoffs'}`
+              : scope === 'playoffs' ? sv.final ? `Your ${totalDrafts} playoff teams this round · Round final` : `${totalDrafts} ${totalDrafts === 1 ? 'team' : 'teams'} ${inFinals ? 'in the Finals' : 'still alive'} · Exposure across your playoff teams only`
               : `${totalDrafts} drafts · Portfolio breakdown across all your teams`
               : isBuilding
                 ? 'Building your exposure…'
@@ -608,7 +608,7 @@ export default function ExposurePage() {
           const side = (team: string) => exposures.filter((e) => gameTeam(e.team) === team && e.drafts > 0).sort((x, y) => y.drafts - x.drafts || POS.indexOf(x.position) - POS.indexOf(y.position));
           return (
             <div className="grid gap-3 lg:grid-cols-2 min-[1800px]:grid-cols-3 items-start">
-              <p className="col-span-full text-[11px] text-white/50 px-1">The number is how many of your {totalDrafts} {sv.final ? 'playoff' : 'alive'} teams have that player.{(playoffExposure.data?.fieldTeams ?? 0) > 0 ? ` "Field" is the share of all ${playoffExposure.data?.fieldTeams?.toLocaleString()} teams ${sv.final ? 'in this round' : 'still alive'} that have him.` : ''}</p>
+              <p className="col-span-full text-[11px] text-white/50 px-1">The number is how many of your {totalDrafts} {inFinals ? 'finals' : sv.final ? 'playoff' : 'alive'} teams have that player.{(playoffExposure.data?.fieldTeams ?? 0) > 0 ? ` "Field" is the share of all ${playoffExposure.data?.fieldTeams?.toLocaleString()} teams ${sv.final ? 'in this round' : 'still alive'} that have him.` : ''}</p>
               {/* Root for / against (Boris 2026-12-20): the comparison people were doing by hand — players you hold MORE than the
                   field help you when they score; players the field holds more than you hurt. Games already final are left out. */}
               {(() => {
@@ -643,8 +643,8 @@ export default function ExposurePage() {
                 );
                 return (
                   <div className="col-span-full grid gap-3 sm:grid-cols-2 mb-1">
-                    {list('Root for', pr ? `You have more of these than the other teams in your pod${pr.pods === 1 ? '' : 's'}` : 'You have more of these players than the field', 'text-green-400', forL)}
-                    {list('Root against', pr ? `The other teams in your pod${pr.pods === 1 ? '' : 's'} have more of these than you` : 'The field has more of these players than you', 'text-red-400', agL)}
+                    {list('Root for', pr ? `You have more of these than the other teams in your pod${pr.pods === 1 ? '' : 's'}` : inFinals ? 'You have more of these players than the finals field' : 'You have more of these players than the field', 'text-green-400', forL)}
+                    {list('Root against', pr ? `The other teams in your pod${pr.pods === 1 ? '' : 's'} have more of these than you` : inFinals ? 'The finals field has more of these players than you' : 'The field has more of these players than you', 'text-red-400', agL)}
                   </div>
                 );
               })()}
@@ -661,7 +661,7 @@ export default function ExposurePage() {
                       </p>
                     </div>
                     {mine === 0 ? (
-                      <p className="px-3 sm:px-4 py-3 text-xs text-white/35">None of your alive teams have a player in this game.</p>
+                      <p className="px-3 sm:px-4 py-3 text-xs text-white/35">None of your {inFinals ? 'finals' : 'alive'} teams have a player in this game.</p>
                     ) : (
                       <div className="grid grid-cols-2 divide-x divide-white/[0.05]">
                         {cols.map((list, ci) => (
@@ -731,7 +731,7 @@ export default function ExposurePage() {
                   );
                 })}
               </div>
-              <p className="mt-3 text-[11px] text-white/50 px-1">Field is the share of all {total.toLocaleString()} teams still alive that have that player. You is the share of your own alive teams.{rows.some((r) => mine.get(r.key)?.most) ? ' 👑 means you have more teams with that player than anyone else.' : ''}</p>
+              <p className="mt-3 text-[11px] text-white/50 px-1">Field is the share of all {total.toLocaleString()} teams {inFinals ? 'in the Finals' : 'still alive'} that have that player. You is the share of your own {inFinals ? 'finals' : 'alive'} teams.{rows.some((r) => mine.get(r.key)?.most) ? ' 👑 means you have more teams with that player than anyone else.' : ''}</p>
             </div>
           );
         })()}

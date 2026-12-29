@@ -22,7 +22,7 @@ export const maxDuration = 60;
  * because the existing v2_error_events writers all run in Next.js
  * routes — Go service errors had no bridge. This cron is that bridge.
  *
- * Schedule: every 5 minutes via vercel.json. Looks back since the last
+ * Schedule: hourly via vercel.json (was every 5 minutes; nothing drafts any more, 2026-12-29). Looks back since the last
  * successful run (stored in admin_state/cloud_error_sync) so each run
  * is incremental + idempotent on Cloud Logging's `insertId`.
  *

@@ -1,3 +1,4 @@
+import { logExpiry } from '@/lib/errorEvents';
 import { rateLimit, RATE_LIMITS } from '@/lib/rateLimit';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -64,6 +65,7 @@ export async function POST(req: Request) {
         wallet: '',
         clientTs: typeof r.age === 'number' ? now.getTime() - r.age : now.getTime(),
         serverTs: now.toISOString(),
+        expireAt: logExpiry(),
         path: (() => { try { return new URL(r.url ?? '').pathname.slice(0, 256); } catch { return ''; } })(),
         ua: (r.user_agent ?? req.headers.get('user-agent') ?? '').slice(0, 200),
       });

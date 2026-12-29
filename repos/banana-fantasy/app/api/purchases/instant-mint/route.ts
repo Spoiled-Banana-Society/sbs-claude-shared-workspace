@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 
+import { logExpiry } from '@/lib/errorEvents';
 import { assertWalletCanDraft } from '@/lib/draftBlockServer';
 import { createPublicClient, http, erc20Abi, type Address, type Hex } from 'viem';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -102,6 +103,7 @@ export async function POST(req: Request) {
       payload,
       clientTs: Date.now(),
       serverTs: new Date().toISOString(),
+      expireAt: logExpiry(),
       sessionId: 'server-instant-mint',
       wallet: '',
       path: '/api/purchases/instant-mint',

@@ -12,7 +12,7 @@
     },
     {
       "path": "/api/crons/sync-cloud-errors",
-      "schedule": "*/5 * * * *"
+      "schedule": "7 * * * *"
     },
     {
       "path": "/api/admin/daily-digest",

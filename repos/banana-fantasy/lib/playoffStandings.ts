@@ -9,6 +9,7 @@
 import type { Firestore, DocumentSnapshot } from 'firebase-admin/firestore';
 import { rosterTeam, weekStatus } from '@/lib/playersLeft';
 import { currentGameweek } from '@/lib/season';
+import { FINALS_GAMEWEEK, isFinalsWeek, type FinalsRow } from '@/lib/finals';
 
 /** [round, pod, rank, score, advancing (1/0), pod started (1/0), players left (-1 = unknown)] — compact on purpose (≈2,700 teams in one doc). */
 export type StandingTuple = [number, number, number, number, number, number, number?];
@@ -199,19 +200,20 @@ export async function readStandings(db: Firestore, gameweek: string): Promise<Re
  * with it off (or any snapshot missing) every screen uses its previous code path.
  * ──────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 /** hold = keep every screen on this finished round until the next one is set up (the season clock rolls Tuesday 3 AM MST, before the new pods exist). wild = cards moving on as wildcards. */
-export interface SyncCfg { publish: boolean; on: boolean; rev: number; hold: string; wild: string[] }
+export interface SyncCfg { publish: boolean; on: boolean; rev: number; hold: string; wild: string[]; /** finals scores re-checked: "Winning" becomes "Won" */ official: boolean }
 let cfgMemo: { at: number; cfg: SyncCfg } | null = null;
 export async function syncCfg(db: Firestore): Promise<SyncCfg> {
   if (cfgMemo && Date.now() - cfgMemo.at < 20_000) return cfgMemo.cfg;
-  let cfg: SyncCfg = { publish: false, on: false, rev: 0, hold: '', wild: [] };
-  try { const x = (await db.doc('playoff_meta/sync').get()).data() as Partial<SyncCfg> | undefined; cfg = { publish: x?.publish === true, on: x?.on === true && x?.publish === true, rev: Number(x?.rev ?? 0) || 0, hold: typeof x?.hold === 'string' ? x.hold : '', wild: Array.isArray(x?.wild) ? x.wild.map(String) : [] }; } catch { /* off */ }
+  let cfg: SyncCfg = { publish: false, on: false, rev: 0, hold: '', wild: [], official: false };
+  try { const x = (await db.doc('playoff_meta/sync').get()).data() as Partial<SyncCfg> | undefined; cfg = { publish: x?.publish === true, on: x?.on === true && x?.publish === true, rev: Number(x?.rev ?? 0) || 0, hold: typeof x?.hold === 'string' ? x.hold : '', wild: Array.isArray(x?.wild) ? x.wild.map(String) : [], official: x?.official === true }; } catch { /* off */ }
   cfgMemo = { at: Date.now(), cfg };
   return cfg;
 }
 
 /** The gameweek the playoff screens show: the clock's week, or the finished round being held until the next pods exist. */
 export async function playoffGameweek(db: Firestore): Promise<string> {
-  const now = currentGameweek(); const { hold } = await syncCfg(db);
+  // The Finals stay up after Week 17: the season clock moves on to Week 18, the playoffs don't.
+  const clock = currentGameweek(); const now = clock > FINALS_GAMEWEEK ? FINALS_GAMEWEEK : clock; const { hold } = await syncCfg(db);
   return roundOf(hold) && hold < now ? hold : now;
 }
 
@@ -299,7 +301,7 @@ export function computePodSnaps(gameweek: string, docs: DocumentSnapshot[], entr
 const snapId = (gameweek: string, round: number, pod: number) => `${gameweek}-r${round}-${pod}`;
 async function freshLoad(db: Firestore, gameweek: string): Promise<AliveLoad> {
   const ws = await weekStatus(db, gameweek);
-  const ents = await db.collection('playoff_entries').where('alive', '==', true).select('stage', 'r1Pod', 'r2Pod', 'r1Seed', 'r2Seed', 'owner', 'token', 'leagueName', 'level', 'via', 'regularSeasonPoints').get();
+  const ents = await db.collection('playoff_entries').where('alive', '==', true).select('stage', 'r1Pod', 'r2Pod', 'r1Seed', 'r2Seed', 'owner', 'token', 'leagueName', 'level', 'via', 'regularSeasonPoints', 'hofTrack').get();
   const entries = new Map<string, Record<string, unknown>>(ents.docs.map((d) => [d.id, d.data() as Record<string, unknown>]));
   const ids = ents.docs.map((d) => d.id); const docs: DocumentSnapshot[] = [];
   for (let i = 0; i < ids.length; i += 300) for (const sn of await db.getAll(...ids.slice(i, i + 300).map((id) => db.collection(`draftTokenLeaderboard/${gameweek}/cards`).doc(id)))) if (sn.exists) docs.push(sn);
@@ -320,7 +322,8 @@ export async function readPointer(db: Firestore, gameweek: string): Promise<Live
 export async function publishIfNeeded(db: Firestore, gameweek: string): Promise<LivePointer | null> {
   const round = roundOf(gameweek); const cfg = await syncCfg(db);
   const cur = await readPointer(db, gameweek);
-  if (!round || !cfg.publish) return cur;
+  const finals = isFinalsWeek(gameweek);
+  if ((!round && !finals) || !cfg.publish) return cur;
   const st = await scorerState(db, gameweek);
   if (!st.doneAt || st.running) return cur;               // nothing complete yet, or a run is mid-write: keep the last one
   const want = tokenOf(st.doneAt, cfg.rev);
@@ -337,6 +340,7 @@ export async function publishIfNeeded(db: Firestore, gameweek: string): Promise<
   const load = await freshLoad(db, gameweek);
   const after = await scorerState(db, gameweek);
   if (after.running || after.doneAt !== st.doneAt) return cur;   // a new run began while loading — those cards may be mixed; try again next time
+  if (finals) return publishFinals(db, gameweek, load, want, { doneAt: st.doneAt, rev: cfg.rev, live: after.live }, cur);
   const snaps = computePodSnaps(gameweek, load.docs, load.entries, load.teamsLeft);
   if (!snaps.size) return cur;
   const teams: Record<string, StandingTuple> = {};
@@ -350,6 +354,63 @@ export async function publishIfNeeded(db: Firestore, gameweek: string): Promise<
   await batch.commit();
   load.token = want; memo.set(gameweek, load);
   return pointer;
+}
+
+/* ── The Finals: one board of 155, published the same way as the pods (same version, one atomic batch). ── */
+const finalsRef = (db: Firestore, gameweek: string) => db.doc(`playoff_snap/${gameweek}-finals`);
+
+/** Every finals team, best score first; ties go to the published slot-by-slot tiebreak, then regular-season points. */
+export function computeFinals(docs: DocumentSnapshot[], entries: Map<string, Record<string, unknown>>, teamsLeft: Set<string> | null, prevRank?: Map<string, number>): { started: boolean; rows: FinalsRow[] } {
+  const cardOf = new Map(docs.map((d) => [d.id, d])); const held = new Map<string, number>();
+  const list: Array<FinalsRow & { slots: number[]; reg: number }> = [];
+  entries.forEach((e, id) => {
+    if (e.stage !== 'finals') return;
+    const x = (cardOf.get(id)?.data() ?? {}) as { ScoreWeek?: number; Card?: { RealTokenId?: unknown }; Roster?: Record<string, Array<{ ScoreWeek?: number; PlayerId?: string; Team?: string; IsUsedInCardScore?: boolean }>> };
+    const slots: number[] = []; const lineup: FinalsRow['lineup'] = []; let left = 0;
+    for (const pos of ['QB', 'RB', 'WR', 'TE', 'DST']) for (const pl of x.Roster?.[pos] ?? []) {
+      const toPlay = !!teamsLeft && teamsLeft.has(rosterTeam(pl)); if (toPlay) left++;
+      slots.push(Number(pl?.ScoreWeek ?? 0));
+      lineup.push({ pos, player: String(pl?.PlayerId ?? '').replace('-', ' '), score: Math.round(Number(pl?.ScoreWeek ?? 0) * 100) / 100, ...(toPlay ? { toPlay: true } : {}), ...(pl?.IsUsedInCardScore ? { used: true } : {}) });
+    }
+    for (const p of new Set(lineup.map((l) => l.player))) held.set(p, (held.get(p) ?? 0) + 1);
+    slots.sort((a, b) => b - a);
+    const real = String(x.Card?.RealTokenId ?? '');
+    list.push({ cardId: id, teamNumber: /^\d+$/.test(real) ? real : (e.token ? String(e.token) : id), owner: String(e.owner ?? '').toLowerCase(), leagueName: String(e.leagueName ?? ''), level: String(e.level ?? 'Pro'), rank: 0, score: Math.round(Number(x.ScoreWeek ?? 0) * 100) / 100, left: teamsLeft ? left : null, move: 0, hof: e.hofTrack === true, lineup, slots, reg: Number(e.regularSeasonPoints ?? 0) });
+  });
+  for (const r of list) for (const l of r.lineup) l.own = Math.round(((held.get(l.player) ?? 0) / Math.max(1, list.length)) * 100);
+  list.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    for (let i = 0; i < Math.max(a.slots.length, b.slots.length); i++) { const d = (b.slots[i] ?? 0) - (a.slots[i] ?? 0); if (d) return d; }
+    return b.reg - a.reg || a.cardId.localeCompare(b.cardId, undefined, { numeric: true });
+  });
+  const started = list.some((r) => r.score > 0);
+  return { started, rows: list.map(({ slots: _s, reg: _r, ...r }, i) => { const was = prevRank?.get(r.cardId); return { ...r, rank: i + 1, move: started && was ? was - (i + 1) : 0 }; }) };
+}
+
+async function publishFinals(db: Firestore, gameweek: string, load: AliveLoad, want: string, run: { doneAt: number; rev: number; live: boolean }, cur: LivePointer | null): Promise<LivePointer | null> {
+  const before = await readFinals(db, gameweek);
+  const f = computeFinals(load.docs, load.entries, load.teamsLeft, before?.started ? new Map(before.rows.map((r) => [r.cardId, r.rank])) : undefined);
+  if (!f.rows.length) return cur;                         // teams not moved in yet
+  const games = ((await db.doc(`stats/${gameweek}`).get()).data() as { games?: Array<{ date?: string }> } | undefined)?.games ?? [];
+  const startsAt = games.map((g) => String(g.date ?? '')).filter(Boolean).sort()[0] ?? null;
+  const teams: Record<string, StandingTuple> = {};
+  for (const r of f.rows) teams[r.cardId] = [3, 0, r.rank, r.score, 1, f.started ? 1 : 0, r.left ?? -1];
+  const now = new Date().toISOString();
+  const pointer: LivePointer = { token: want, doneAt: run.doneAt, rev: run.rev, publishedAt: now, pods: 0, live: run.live };
+  const batch = db.batch();
+  batch.set(finalsRef(db, gameweek), { v: want, gameweek, started: f.started, startsAt, json: JSON.stringify(f.rows) });
+  batch.set(db.doc(`playoff_meta/standings-${gameweek}`), { gameweek, updatedAt: now, v: want, teams });
+  batch.set(db.doc(`playoff_meta/live-${gameweek}`), pointer);   // replaces the lease
+  await batch.commit();
+  load.token = want; memo.set(gameweek, load);
+  return pointer;
+}
+
+/** The published finals board (one doc read), or null when nothing is published yet. */
+export async function readFinals(db: Firestore, gameweek: string): Promise<{ v: string; gameweek: string; started: boolean; startsAt: string | null; rows: FinalsRow[] } | null> {
+  const x = (await finalsRef(db, gameweek).get()).data() as { v?: string; started?: boolean; startsAt?: string | null; json?: string } | undefined;
+  if (!x?.v || !x.json) return null;
+  try { return { v: x.v, gameweek, started: x.started === true, startsAt: x.startsAt ?? null, rows: JSON.parse(x.json) as FinalsRow[] }; } catch { return null; }
 }
 
 export async function readPodSnaps(db: Firestore, gameweek: string, round: number, pods: number[]): Promise<Map<number, PodSnap>> {

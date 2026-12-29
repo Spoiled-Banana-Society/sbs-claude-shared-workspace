@@ -1,5 +1,6 @@
 'use client';
 
+import { money, ordinal as place } from '@/lib/finals';
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -34,7 +35,7 @@ interface TeamCardProps {
   /** Move this card's winnings into the owner's Winnings balance. */
   onTransferWinnings?: (league: League) => void | Promise<void>;
   /** Playoff status (2026-12-15). undefined = playoffs not loaded/started → render exactly as before. */
-  playoff?: { kind: 'finals' | 'pod' | 'out'; pod?: number | null; round?: number; hofTrack?: boolean; podRank?: number | null; podScore?: number | null; podStarted?: boolean; podAdvancing?: boolean; podLeft?: number | null; final?: boolean } | null;
+  playoff?: { kind: 'finals' | 'pod' | 'out'; pod?: number | null; round?: number; hofTrack?: boolean; podRank?: number | null; podScore?: number | null; podStarted?: boolean; podAdvancing?: boolean; podLeft?: number | null; /** Finals: live place among all finals teams and what it pays */ finals?: { rank: number; score: number; win: number; left: number | null; started: boolean; of: number }; official?: boolean; final?: boolean } | null;
   onOpenPod?: () => void;
 }
 
@@ -169,7 +170,7 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
             <span className="text-[9px] font-bold uppercase tracking-wider text-black bg-banana px-2.5 py-1 rounded-full">Finals</span>
           )}
           {playoff?.hofTrack && (
-            <span className="text-[9px] font-bold uppercase tracking-wider text-hof bg-black/60 border border-hof/40 px-2 py-1 rounded-full">HOF Playoffs</span>
+            <span className="text-[9px] font-bold uppercase tracking-wider text-hof bg-black/60 border border-hof/40 px-2 py-1 rounded-full">HOF Race</span>
           )}
           {playoff?.kind === 'out' && (
             <span className="text-[9px] font-bold uppercase tracking-wider text-white/70 bg-black/70 border border-white/15 px-2 py-1 rounded-full">Eliminated</span>
@@ -190,7 +191,14 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
             <span aria-hidden="true">›</span>
           </button>
         ) : playoff?.kind === 'finals' ? (
-          <span className="absolute bottom-3 left-3 z-20 text-[11px] font-bold text-black bg-banana px-3 py-1.5 rounded-full shadow-lg shadow-black/40">In the Finals · Week 17</span>
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onOpenPod?.(); }}
+            className="absolute bottom-3 left-3 z-20 flex items-center gap-1.5 text-[11px] font-bold text-black bg-banana hover:brightness-110 px-3 py-1.5 rounded-full shadow-lg shadow-black/40"
+          >
+            {playoff.finals?.started ? `${playoff.official ? 'Won' : 'Winning'} ${money(playoff.finals.win)}` : 'In the Finals'}
+            <span aria-hidden="true">›</span>
+          </button>
         ) : null}
 
         {/* Direct download — no need to open the card first */}
@@ -256,6 +264,13 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
               sub={playoff.podStarted && playoff.podRank ? 'of 10' : undefined}
               tone={playoff.podStarted && playoff.podAdvancing ? 'second' : 'plain'}
             />
+          ) : playoff?.kind === 'finals' ? (
+            <SeasonStat
+              label="Finals"
+              value={playoff.finals?.started ? place(playoff.finals.rank) : 'In'}
+              sub={playoff.finals ? `of ${playoff.finals.of}` : undefined}
+              tone={playoff.finals?.started && playoff.finals.rank === 1 ? 'first' : 'second'}
+            />
           ) : (
             <SeasonStat
               label="League"
@@ -264,17 +279,21 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
               tone={league.leagueRank === 1 ? 'first' : league.leagueRank === 2 ? 'second' : 'plain'}
             />
           )}
-          <SeasonStat
+          {playoff?.finals?.started ? (
+            <SeasonStat label={playoff.official ? 'Won' : 'Winning'} value={money(playoff.finals.win)} tone="second" />
+          ) : <SeasonStat
             label="Wk Rank"
             value={league.weeklyRank > 0 ? `#${league.weeklyRank}` : '—'}
             sub={!playoff && league.weeklyRank > 0 && league.weeklyRank <= 5 ? 'top 5 · prize' : undefined}
             tone={!playoff && league.weeklyRank > 0 && league.weeklyRank <= 5 ? 'first' : 'plain'}
-          />
+          />}
           {/* Pod teams: this round's score from the same snapshot as the pod place beside it, so the two can never disagree. */}
-          <SeasonStat label="Wk Pts" value={playoff?.kind === 'pod' && playoff.podStarted && typeof playoff.podScore === 'number' ? playoff.podScore.toFixed(1) : hasScores ? league.weeklyScore.toFixed(1) : '—'} />
+          <SeasonStat label="Wk Pts" value={playoff?.kind === 'pod' && playoff.podStarted && typeof playoff.podScore === 'number' ? playoff.podScore.toFixed(1) : playoff?.finals?.started ? playoff.finals.score.toFixed(1) : hasScores ? league.weeklyScore.toFixed(1) : '—'} />
           {/* Alive in a pod: the season total no longer counts — show players still to play this week instead. */}
           {playoff?.kind === 'pod' && playoff.final
             ? <SeasonStat label={playoff.round === 2 ? 'Finals' : 'Round 2'} value={playoff.podAdvancing ? 'In' : 'Out'} tone={playoff.podAdvancing ? 'second' : 'plain'} />
+            : playoff?.finals && typeof playoff.finals.left === 'number'
+            ? <SeasonStat label="Left" value={String(playoff.finals.left)} sub={playoff.finals.left === 1 ? 'player' : 'players'} tone={playoff.finals.left > 0 ? 'strong' : 'plain'} />
             : playoff?.kind === 'pod' && typeof playoff.podLeft === 'number'
             ? <SeasonStat label="Left" value={String(playoff.podLeft)} sub={playoff.podLeft === 1 ? 'player' : 'players'} tone={playoff.podLeft > 0 ? 'strong' : 'plain'} />
             : <SeasonStat label="Season" value={hasScores ? league.seasonScore.toFixed(1) : '—'} tone="strong" />}

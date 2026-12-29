@@ -148,7 +148,8 @@ export async function GET(_req: Request, { params }: { params: { tokenId: string
       const label = prizeLabel(winData);
       if (label) live.push({ trait_type: 'PRIZES', value: label });
       // A card with prize history changes when it is claimed — keep its cached copy short so OpenSea's refresh reads the new value.
-      if (winData) headers['cache-control'] = 'public, max-age=60, s-maxage=120';
+      // Never won anything: only its score traits move, so OpenSea's crawler can reuse one copy for 6 hours (cost, 2026-12-29).
+      headers['cache-control'] = winData ? 'public, max-age=60, s-maxage=120' : 'public, max-age=300, s-maxage=21600';
     } catch { /* traits stay as built */ }
   }
   const attributes = [

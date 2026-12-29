@@ -18,8 +18,8 @@ export function usePlayoffStatus(): (tokenId: string | number | null | undefined
     const t = data.teams[String(tokenId)];
     if (!t) return { alive: false, hof: false, label: 'Out of the playoffs', short: 'Out' };
     const [stage, pod, hof] = t; const race = hof ? ' · HOF race' : '';
-    if (stage === 2) return { alive: true, hof: !!hof, label: `Still alive · In the finals${race}`, short: 'Finals' };
+    if (stage === 2) return { alive: true, hof: !!hof, label: `In the Finals${race}`, short: 'Finals' };
     if (stage === 1) return { alive: true, hof: !!hof, label: `Still alive · Round ${data.round || 1}${pod ? ` · Pod #${pod}` : ''}${race}`, short: `Round ${data.round || 1}` };
-    return { alive: false, hof: true, label: 'Out of the pods · Still in the HOF race', short: 'HOF race' };
+    return { alive: false, hof: true, label: 'Out of the playoffs · Still in the HOF race', short: 'HOF race' };
   }, [data]);
 }

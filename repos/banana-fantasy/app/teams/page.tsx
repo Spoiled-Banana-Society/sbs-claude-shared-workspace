@@ -27,6 +27,7 @@ import type { MarketplaceTeam } from '@/lib/opensea';
 import { MyPodsBanner } from '@/components/standings/MyPodsBanner';
 import { nextUp, shownWeek, useScoreVersion } from '@/hooks/useScoreVersion';
 import { currentWeekNumber, gameweekString, playoffRoundLabel } from '@/lib/season';
+import { money } from '@/lib/finals';
 
 type ViewMode = 'myteams' | 'leaderboard';
 
@@ -206,12 +207,13 @@ export default function StandingsPage() {
     if (!playoffs.ready) return undefined;
     const e = playoffs.find(nftByLeague.get(l.id)?.tokenId ?? l.tokenId, l.id);
     if (!e || !e.alive || e.stage === 'out') return { kind: 'out' as const, hofTrack: !!e?.hofTrack };   // the HOF race (weeks 15–17) carries on after a team is out of the pods
-    if (e.stage === 'finals') return { kind: 'finals' as const, hofTrack: e.hofTrack };
+    if (e.stage === 'finals') return { kind: 'finals' as const, hofTrack: e.hofTrack, finals: e.finals };
     return { kind: 'pod' as const, pod: e.pod, round: e.round, hofTrack: e.hofTrack, cardId: e.cardId, podRank: e.podRank ?? null, podScore: e.podScore ?? null, podStarted: !!e.podStarted, podAdvancing: !!e.podAdvancing || sv.wild.includes(e.cardId), final: sv.final && !!e.podStarted, podLeft: e.podLeft ?? null };
   }, [playoffs, nftByLeague, sv.wild, sv.final]);
   const [podView, setPodView] = useState<{ round: number; pod: number; cardId?: string } | null>(null);
   const [hofOpen, setHofOpen] = useState(false);
   const [myPodsOpen, setMyPodsOpen] = useState(false);
+  const openFinals = () => { setPodView(null); setGameweek(currentGameweek); router.push('/teams?view=leaderboard'); window.scrollTo({ top: 0 }); };
   const [kfflOpen, setKfflOpen] = useState(false);
 
   const [viewMode, setViewMode] = useState<ViewMode>('myteams');
@@ -380,6 +382,10 @@ export default function StandingsPage() {
         const g = (k: ReturnType<typeof playoffFor>) => (k?.kind === 'pod' ? 0 : k?.kind === 'finals' ? 1 : 2);
         const ga = g(ka), gb = g(kb);
         if (ga !== gb) return ga - gb;
+        if (ga === 1) {   // Finals: best place first
+          const fa = ka?.kind === 'finals' && ka.finals?.started ? ka.finals.rank : 999, fb = kb?.kind === 'finals' && kb.finals?.started ? kb.finals.rank : 999;
+          if (fa !== fb) return fa - fb;
+        }
         if (ga === 0) {
           const pa = ka?.kind === 'pod' && ka.podStarted && ka.podRank ? ka.podRank : 99;
           const pb = kb?.kind === 'pod' && kb.podStarted && kb.podRank ? kb.podRank : 99;
@@ -690,6 +696,11 @@ export default function StandingsPage() {
                     const pods = kinds.filter((k) => k?.kind === 'pod');
                     const hasPod = pods.length > 0; const podN = pods.length;
                     const podStartedAny = pods.some((k) => k?.kind === 'pod' && k.podStarted);
+                    // The Finals (Week 17): no pods left, so the big button opens the finals board instead.
+                    const finals = kinds.flatMap((k) => (k?.kind === 'finals' ? [k.finals] : []));
+                    const inFinals = !hasPod && fin > 0 && finals.some(Boolean);
+                    const finalsStarted = finals.some((f) => f?.started);
+                    const finalsWin = finals.reduce((a, f) => a + (f?.win ?? 0), 0);
                     const podTop2 = pods.filter((k) => k?.kind === 'pod' && k.podAdvancing).length;
                     return (
                       <>
@@ -699,7 +710,12 @@ export default function StandingsPage() {
                           <MyPodsBanner onClick={() => setMyPodsOpen(true)} detail={roundFinal && podStartedAny ? `${playoffRoundLabel(roundWeek)} final · ${podTop2 === 0 ? 'none' : podTop2} of your ${podN === 1 ? 'teams' : `${podN} teams`} advanced · ${nextUp(roundWeek)}` : `${playoffRoundLabel(roundWeek)} · Week ${roundWeek} · ${podN} alive${podStartedAny ? ` · ${podTop2} in the top 2 right now` : ''}`} />
                         </div>
                       )}
-                      <p className={`${hasPod ? 'hidden' : ''} px-1 mb-2 text-[11px] font-bold uppercase tracking-wider text-white/45`}>Playoffs<span className="text-white/30"> · </span><span className="text-banana">{playoffRoundLabel(roundWeek)}</span><span className="text-white/30"> · </span>{roundFinal ? 'Final' : `Week ${roundWeek}`}</p>
+                      {inFinals && (
+                        <div className="mb-3">
+                          <MyPodsBanner title="The Finals" onClick={openFinals} detail={finalsStarted ? `${fin === 1 ? 'Your team is' : `Your ${fin} teams are`} winning ${money(finalsWin)} right now` : `${fin === 1 ? 'Your team is' : `${fin} of your teams are`} in · everyone wins at least ${money(50)}`} />
+                        </div>
+                      )}
+                      <p className={`${hasPod || inFinals ? 'hidden' : ''} px-1 mb-2 text-[11px] font-bold uppercase tracking-wider text-white/45`}>Playoffs<span className="text-white/30"> · </span><span className="text-banana">{playoffRoundLabel(roundWeek)}</span><span className="text-white/30"> · </span>{roundFinal ? 'Final' : `Week ${roundWeek}`}</p>
                       {(playoffs.kffl || hofN > 0) && (
                         <div className="flex flex-wrap items-center gap-2 px-1 mb-2">
                           {hofN > 0 && (
@@ -712,7 +728,7 @@ export default function StandingsPage() {
                       )}
                       {/* Everything fits without sideways scrolling on a phone (Boris 2026-12-18): this row wraps; the pod places below are a 5-across grid = two lines for all ten. */}
                       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 px-1 mb-2">
-                        {roundFinal && hasPod ? pchip('adv', `Advanced · ${podTop2}`, 'text-green-400') : pchip('playoffs', `Still alive · ${alive}`, 'text-banana')}
+                        {roundFinal && hasPod ? pchip('adv', `Advanced · ${podTop2}`, 'text-green-400') : (hasPod || fin === 0) && pchip('playoffs', `Still alive · ${alive}`, 'text-banana')}
                         {fin > 0 && pchip('finals', `Finals · ${fin}`, 'text-banana')}
                         {hofN > 0 && pchip('hof', `HOF · ${hofN}`, 'text-hof')}
                         {out > 0 && pchip('out', `Eliminated · ${out}`, 'text-white/45')}
@@ -788,7 +804,7 @@ export default function StandingsPage() {
                         isFounder={founderTeamIds.has(nftByLeague.get(league.id)?.tokenId ?? '')}
                         winningsOnCard={(cardWinnings.byToken.get(nftByLeague.get(league.id)?.tokenId ?? league.tokenId ?? '') ?? cardWinnings.byDraft.get(String(league.id).split('::')[0]))?.onCard ?? 0}
                         playoff={playoffFor(league)}
-                        onOpenPod={() => { const p = playoffFor(league); if (p?.kind === 'pod' && p.pod) setPodView({ round: p.round ?? 1, pod: p.pod, cardId: p.cardId }); }}
+                        onOpenPod={() => { const p = playoffFor(league); if (p?.kind === 'finals') { openFinals(); return; } if (p?.kind === 'pod' && p.pod) setPodView({ round: p.round ?? 1, pod: p.pod, cardId: p.cardId }); }}
                         onTransferWinnings={async (l) => {
                           const chainTok = nftByLeague.get(l.id)?.tokenId ?? l.tokenId;
                           // The prize record's own id: the token for normal cards, the seat id for late-linked seats.

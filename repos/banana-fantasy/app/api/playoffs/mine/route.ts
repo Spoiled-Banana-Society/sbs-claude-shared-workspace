@@ -8,6 +8,7 @@ import { getSearchParam, json } from '@/lib/api/routeUtils';
 import { getAdminFirestore, isFirestoreConfigured } from '@/lib/firebaseAdmin';
 import { isWalletAdmin } from '@/lib/adminAllowlist';
 import { playoffGameweek, readStandings, readPublishedStandings, versionedCache } from '@/lib/playoffStandings';
+import { finalsPrize, isFinalsWeek } from '@/lib/finals';
 import { claimPlayoffEntriesForHolder } from '@/lib/playoffOwners';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +33,8 @@ export interface PlayoffEntry {
   podStarted?: boolean;
   /** Roster players whose NFL game this week isn't final yet; null when unknown. */
   podLeft?: number | null;
+  /** The Finals (Week 17): live place among the 155, its score, what that place pays, players still to play. Absent until teams are in. */
+  finals?: { rank: number; score: number; win: number; left: number | null; started: boolean; of: number };
 }
 
 export async function GET(req: Request) {
@@ -71,10 +74,11 @@ export async function GET(req: Request) {
     try {
       // Snapshot path: the request names a version → use the published summary as-is (it changes together with the pod
       // snapshots). No published summary → the previous self-refreshing read.
-      const pub = wantV ? await readPublishedStandings(db, gw) : null;
+      const pub = wantV || isFinalsWeek(gw) ? await readPublishedStandings(db, gw) : null;
       if (pub) gotV = pub.v;
       const st = pub ? pub.teams : await readStandings(db, gw);
       for (const e of entries) { const t = st[e.cardId]; if (t && e.alive && e.pod === t[1] && e.round === t[0]) { e.podRank = t[2]; e.podScore = t[3]; e.podAdvancing = t[4] === 1; e.podStarted = t[5] === 1; e.podLeft = typeof t[6] === 'number' && t[6] >= 0 ? t[6] : null; } }
+      if (isFinalsWeek(gw)) { const of = Object.keys(st).length; for (const e of entries) { const t = st[e.cardId]; if (t && t[0] === 3 && e.stage === 'finals') e.finals = { rank: t[2], score: t[3], win: finalsPrize(t[2]), left: typeof t[6] === 'number' && t[6] >= 0 ? t[6] : null, started: t[5] === 1, of }; } }
       const top = entries.filter((e) => e.podStarted && typeof e.podScore === 'number').sort((a, b) => (b.podScore ?? 0) - (a.podScore ?? 0))[0];
       if (top && (top.podScore ?? 0) > 0) {
         const all = Object.values(st);
