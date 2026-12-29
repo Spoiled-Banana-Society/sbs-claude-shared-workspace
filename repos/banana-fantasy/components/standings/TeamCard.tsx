@@ -268,7 +268,7 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
             <SeasonStat
               label="Finals"
               value={playoff.finals?.started ? place(playoff.finals.rank) : 'In'}
-              sub={playoff.finals ? `of ${playoff.finals.of}` : undefined}
+              sub={playoff.finals?.started ? `of ${playoff.finals.of}` : undefined}
               tone={playoff.finals?.started && playoff.finals.rank === 1 ? 'first' : 'second'}
             />
           ) : (
@@ -283,7 +283,7 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
             <SeasonStat label={playoff.official ? 'Won' : 'Winning'} value={money(playoff.finals.win)} tone="second" />
           ) : <SeasonStat
             label="Wk Rank"
-            value={league.weeklyRank > 0 ? `#${league.weeklyRank}` : '—'}
+            value={league.weeklyRank > 0 && playoff?.kind !== 'finals' ? `#${league.weeklyRank}` : '—'}
             sub={!playoff && league.weeklyRank > 0 && league.weeklyRank <= 5 ? 'top 5 · prize' : undefined}
             tone={!playoff && league.weeklyRank > 0 && league.weeklyRank <= 5 ? 'first' : 'plain'}
           />}

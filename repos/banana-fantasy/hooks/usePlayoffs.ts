@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSWRLike } from '@/hooks/useSWRLike';
 import { fetchJson } from '@/lib/appApiClient';
 import { useScoreVersion, useRefetchOnScoreVersion, reportScoreVersion } from '@/hooks/useScoreVersion';
@@ -85,13 +85,15 @@ export function usePlayoffPod(round: number | null, pod: number | null): { data:
 export function useFinals(): { data: FinalsData | null; loading: boolean; live: boolean; final: boolean } {
   const sv = useScoreVersion(); const sent = useRef('');
   const key = sv.ready ? 'playoffs-finals' : null;
+  const [waiting, setWaiting] = useState(true);   // nothing to show yet (slow or failed load): keep the skeleton and try again
   const q = useSWRLike<FinalsData | null>(
     key,
     ({ signal }) => { sent.current = sv.on && sv.v ? sv.v : ''; return fetchJson<FinalsData | null>('/api/playoffs/finals', { signal, query: { ...(sv.on && sv.v ? { v: sv.v } : {}) } }).then((r) => { reportScoreVersion(r?.v); return r; }); },
-    { enabled: !!key, fallbackData: null, revalidateOnFocus: true },
+    { enabled: !!key, fallbackData: null, revalidateOnFocus: true, refreshInterval: waiting ? 8_000 : 0 },
   );
+  useEffect(() => { setWaiting(!q.data); }, [q.data]);
   useRefetchOnScoreVersion(sv, q.mutate, sent);
-  return { data: q.data ?? null, loading: !q.data && (!key || q.isValidating), live: sv.live, final: sv.final };
+  return { data: q.data ?? null, loading: !q.data, live: sv.live, final: sv.final };
 }
 
 export type { MyPod, MyPodTeam } from '@/app/api/playoffs/mypods/route';

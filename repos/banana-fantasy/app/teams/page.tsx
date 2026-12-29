@@ -583,7 +583,7 @@ export default function StandingsPage() {
           {mergedLeagues.length > 0 && (
             <>
               <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-5">
-                <div className="flex gap-2 flex-shrink-0">
+                <div className="flex flex-wrap gap-2 sm:flex-nowrap sm:flex-shrink-0">
                   {([
                     { key: 'all', label: `All (${typeBreakdown.pro + typeBreakdown.jackpot + typeBreakdown.hof + typeBreakdown.jackhof})`, color: 'white' },
                     { key: 'pro', label: `Pro (${typeBreakdown.pro})`, color: '#a855f7' },
@@ -597,7 +597,7 @@ export default function StandingsPage() {
                     <button
                       key={key}
                       onClick={() => setTypeFilter(key)}
-                      className={`px-4 py-2 rounded-[10px] text-[13px] font-medium transition-all border ${
+                      className={`px-3 sm:px-4 py-2 whitespace-nowrap rounded-[10px] text-[13px] font-medium transition-all border ${
                         typeFilter === key
                           ? 'bg-white/10 border-white/20 text-white'
                           : 'bg-white/[0.03] border-white/[0.06] text-white/40 hover:text-white/60 hover:bg-white/[0.06]'
