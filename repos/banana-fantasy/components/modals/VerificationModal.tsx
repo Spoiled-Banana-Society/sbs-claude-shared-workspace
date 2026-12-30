@@ -9,6 +9,8 @@ interface VerificationModalProps {
   onClose: () => void;
   userId: string;
   onComplete: () => void;
+  /** Skip the success screen: the parent shows its own next step right away. */
+  instantComplete?: boolean;
 }
 
 // Single combined input step (form fields + ID upload visible together) — was
@@ -86,7 +88,7 @@ const EMPTY_FORM: FormData = {
   zip: '',
 };
 
-export function VerificationModal({ isOpen, onClose, userId: _userId, onComplete }: VerificationModalProps) {
+export function VerificationModal({ isOpen, onClose, userId: _userId, onComplete, instantComplete = false }: VerificationModalProps) {
   const { getAccessToken } = usePrivy();
   const [step, setStep] = useState<Step>('form');
   const [form, setForm] = useState<FormData>(EMPTY_FORM);
@@ -259,7 +261,9 @@ export function VerificationModal({ isOpen, onClose, userId: _userId, onComplete
       }
 
       const data = await res.json();
-      if (data.approved) {
+      if (data.approved && instantComplete) {
+        onComplete();
+      } else if (data.approved) {
         setStep('success');
         // Give the user a beat to see the success screen, then call onComplete
         // so the parent CashOutModal can retry the cashout flow.
@@ -273,7 +277,7 @@ export function VerificationModal({ isOpen, onClose, userId: _userId, onComplete
       setError(err instanceof Error ? err.message : 'Verification failed');
       setStep('error');
     }
-  }, [form, idFile, getAccessToken, onComplete]);
+  }, [form, idFile, getAccessToken, onComplete, instantComplete]);
 
   const handleClose = () => {
     if (step === 'submitting') return; // don't allow close mid-submission

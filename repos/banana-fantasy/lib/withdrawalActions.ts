@@ -131,8 +131,9 @@ export async function markWithdrawalPaid(opts: {
   if (userId && amount > 0) {
     createNotification(userId, {
       type: 'withdrawal_paid',
-      title: `$${amount.toLocaleString()} sent to your wallet`,
-      message: 'Your withdrawal is complete. USDC has been delivered on Base.',
+      // One wording for everyone (Boris 2026-12-30): people paid by PayPal were told "USDC delivered on Base".
+      title: `Your $${amount.toLocaleString()} in winnings was sent`,
+      message: 'Your withdrawal is complete.',
       link: '/winnings',
       dedupeKey: `wd-paid-${id}`,
     }).catch((err) => {

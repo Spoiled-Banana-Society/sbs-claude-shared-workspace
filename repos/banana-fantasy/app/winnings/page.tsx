@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Badge } from '@/components/ui/Badge';
 import { useAuth } from '@/hooks/useAuth';
@@ -9,6 +9,8 @@ import { useCardWinnings } from '@/hooks/useCardWinnings';
 import { WithdrawModal } from '@/components/modals/WithdrawModal';
 import { SelfCashOutModal } from '@/components/modals/SelfCashOutModal';
 import { VerificationModal } from '@/components/modals/VerificationModal';
+import { Modal } from '@/components/ui/Modal';
+import { isDraftingOpen } from '@/lib/draftTypes';
 import type { PrizeHistoryItem } from '@/types';
 import { reportClientError } from '@/lib/clientErrors';
 import { LOG_SOURCES } from '@/lib/logSources';
@@ -162,20 +164,23 @@ export default function PrizesPage() {
   // which they then cash out to bank; external wallet for web3 → done).
   // justVerified: called right after the ID check passes. People took "verified" for "done" and never sent the request
   // (nicksaucer, 2026-12-30), so the last step is asked on the spot; if they skip it, the page says what's left.
+  const [askWithdraw, setAskWithdraw] = useState<null | 'button' | 'verified'>(null);
+  const withdrawInFlight = useRef(false);   // a ref, not state: a double tap lands before React re-renders and would send two requests
+  const askLater = () => {
+    if (askWithdraw === 'verified') setWithdrawSuccess(`You're verified! Whenever you're ready, tap Withdraw to request your ${formatBalance(availableBalance)}.`);
+    setAskWithdraw(null);
+  };
   const handleTransferWinnings = async (justVerified = false) => {
-    if (!withdrawAll || withdrawing) return;
-    const display = formatBalance(availableBalance);
-    if (!confirm(`${justVerified ? 'You\'re verified! ' : ''}Withdraw ${display}${justVerified ? ' now' : ''}? It's sent to your wallet — up to 2–3 days.`)) {
-      if (justVerified) setWithdrawSuccess(`You're verified! One last step: tap Withdraw to request your ${display}.`);
-      return;
-    }
+    if (!withdrawAll || withdrawing || withdrawInFlight.current) return;
+    withdrawInFlight.current = true;
+    setAskWithdraw(null);
     setWithdrawing(true);
     setWithdrawSuccess(null);
     try {
       const res = await withdrawAll('usdc');
       const actual = formatBalance(res.totalAmount);
       setWithdrawSuccess(
-        `Got it! You requested ${actual}. We send payouts in batches, usually within 2–3 days, and you'll get a notification when yours is sent.`,
+        `Got it! You requested ${actual}. We send winnings in batches, usually within a few days, and you'll get a notification when yours is sent.`,
       );
     } catch (err) {
       const isVerificationGate = err && typeof err === 'object' && 'requiresVerification' in err;
@@ -196,6 +201,7 @@ export default function PrizesPage() {
         });
       }
     } finally {
+      withdrawInFlight.current = false;
       setWithdrawing(false);
     }
   };
@@ -287,7 +293,7 @@ export default function PrizesPage() {
                     {formatBalance(balanceUsdc)}
                   </p>
                   <p className="mt-1 text-[12px] text-text-muted">
-                    {isEmbeddedWallet ? 'In your wallet · cash out anytime' : 'USDC in your connected wallet'}
+                    {isEmbeddedWallet ? 'Cash out anytime' : 'USDC in your connected wallet'}
                   </p>
 
                   <div className="mt-6">
@@ -314,13 +320,13 @@ export default function PrizesPage() {
                         </p>
                       </div>
                     ) : (
-                      <p className="text-sm text-text-muted">Team sales &amp; transferred winnings land here.</p>
+                      <p className="text-sm text-text-muted">When you sell a team, the money shows up here.</p>
                     )}
                   </div>
 
                   {/* What the balance can be used for — web2 only (web3 pays from
                       their wallet directly, so the card-vs-balance framing N/A). */}
-                  {isEmbeddedWallet && (
+                  {isEmbeddedWallet && isDraftingOpen() && (
                     <p className="mt-4 text-[11px] text-text-muted leading-relaxed border-t border-white/[0.06] pt-3">
                       Instead of paying by card, you can use your balance to buy teams in the marketplace or draft passes — a draft pass needs the full $25, so balance only covers one when it&apos;s $25+.
                     </p>
@@ -368,7 +374,7 @@ export default function PrizesPage() {
                     {hasPrizeError ? '—' : formatBalance(winningsAvailable)}
                   </p>
                   <p className="mt-1 text-[12px] text-text-muted">
-                    {hasWinnings ? 'Ready to withdraw · sent to your wallet' : 'Prizes you win land here'}
+                    {hasWinnings ? 'Ready to withdraw' : 'Prizes you win land here'}
                   </p>
 
                   <div className="mt-6">
@@ -376,14 +382,14 @@ export default function PrizesPage() {
                       isEligible ? (
                         <div className="flex items-center gap-3 flex-wrap">
                           <button
-                            onClick={() => { void handleTransferWinnings(); }}
+                            onClick={() => setAskWithdraw('button')}
                             disabled={withdrawing}
                             className="inline-flex items-center justify-center px-6 py-3 rounded-full bg-banana hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed text-black font-semibold text-sm transition-all"
                           >
                             {withdrawing ? 'Withdrawing…' : 'Withdraw'}
                           </button>
                           <p className="text-[11px] text-text-muted ml-auto text-right">
-                            Sent to your wallet · up to 2–3 days
+                            Usually sent within a few days
                           </p>
                         </div>
                       ) : (
@@ -400,7 +406,7 @@ export default function PrizesPage() {
                     ) : hasPrizeError ? (
                       <p className="text-sm text-warning">Couldn&apos;t load winnings. Refresh — your money is safe.</p>
                     ) : (
-                      <p className="text-sm text-text-muted">{isEmbeddedWallet ? 'Win a draft and your prize shows here. Transfer it to your balance, then cash out.' : 'Win a draft and your prize shows here — cash out straight to your wallet.'}</p>
+                      <p className="text-sm text-text-muted">When one of your teams wins a prize, move it here from the card to withdraw it.</p>
                     )}
                   </div>
                 </div>
@@ -477,7 +483,7 @@ export default function PrizesPage() {
                     )}
                     {[
                       { label: 'Requested', state: 'done', note: requested },
-                      { label: 'Processing', state: paid ? 'done' : 'now', note: paid ? '' : 'Payouts are processed in batches, typically within 5 business days' },
+                      { label: 'Processing', state: paid ? 'done' : 'now', note: paid ? '' : 'We send winnings in batches, usually within a few days' },
                       { label: 'Paid', state: paid ? 'done' : 'todo', note: paid ?? '' },
                     ].map((st, i, arr) => (
                       <div key={st.label} className="flex gap-3">
@@ -556,7 +562,7 @@ export default function PrizesPage() {
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-text-primary truncate">
                       {item.type === 'withdrawal'
-                        ? ((item.status as string) === 'paid' ? 'Withdrawal' : `Withdrawal to ${item.method === 'bank' ? 'bank' : 'wallet'}`)
+                        ? ((item.status as string) === 'paid' || item.method !== 'bank' ? 'Withdrawal' : 'Withdrawal to bank')
                         : item.contestName}
                     </p>
                     <p className="text-[11px] text-text-muted mt-0.5">
@@ -596,7 +602,7 @@ export default function PrizesPage() {
                 <div className="px-4 pb-4">
                   <div className="p-3 bg-warning/10 border border-warning/20 rounded-lg">
                     <p className="text-warning text-sm">
-                      Requested. We send payouts in batches, usually within 2–3 days.
+                      Requested. We send winnings in batches, usually within a few days.
                     </p>
                   </div>
                 </div>
@@ -674,6 +680,18 @@ export default function PrizesPage() {
         onVerified={() => { eligibilityQuery.mutate(); }}
       />
 
+      <Modal isOpen={askWithdraw !== null && !showVerifyModal} onClose={askLater} size="sm" sheetOnMobile>
+        <div className="p-6 text-center">
+          {askWithdraw === 'verified' && <p className="mb-2 text-sm font-semibold text-success">You&apos;re verified ✓</p>}
+          <p className="text-xl font-semibold tracking-tight text-text-primary">Withdraw {formatBalance(availableBalance)}?</p>
+          <p className="mt-2 text-sm text-text-muted">We send winnings in batches, usually within a few days.</p>
+          <div className="mt-6 flex flex-col gap-2">
+            <button type="button" onClick={() => { void handleTransferWinnings(askWithdraw === 'verified'); }} className="w-full rounded-full bg-banana px-6 py-3 text-sm font-semibold text-black transition hover:brightness-110 active:scale-[0.98]">Withdraw now</button>
+            <button type="button" onClick={askLater} className="w-full rounded-full px-6 py-3 text-sm font-semibold text-text-muted transition hover:text-text-primary">Later</button>
+          </div>
+        </div>
+      </Modal>
+
       {/* Direct entry to KYC from the eligibility CTA at the top of
           the page. Same modal CashOutModal launches inline; sharing it
           here keeps the post-verify refetch behavior consistent. */}
@@ -682,11 +700,12 @@ export default function PrizesPage() {
           isOpen={true}
           onClose={() => setShowVerifyModal(false)}
           userId={(user?.walletAddress || user?.id) as string}
+          instantComplete={showWinnings && availableBalance > 0}
           onComplete={() => {
             setShowVerifyModal(false);
             eligibilityQuery.mutate();
-            // Let the ID window close first, then ask for the withdrawal it was for.
-            if (showWinnings && availableBalance > 0) setTimeout(() => { void handleTransferWinnings(true); }, 300);
+            // The ID window is gone: now ask for the withdrawal it was for.
+            if (showWinnings && availableBalance > 0) setAskWithdraw('verified');
           }}
         />
       )}
