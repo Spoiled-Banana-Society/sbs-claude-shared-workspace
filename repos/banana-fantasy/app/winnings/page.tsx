@@ -337,7 +337,9 @@ export default function PrizesPage() {
                     {block ? (
                       <div className="rounded-2xl border border-warning/30 bg-warning/[0.07] px-4 py-3.5">
                         <p className="text-sm font-semibold text-text-primary">{block.title}</p>
-                        <p className="mt-1 text-[13px] leading-relaxed text-text-secondary">{block.message}</p>
+                        <p className="mt-1 text-[13px] leading-relaxed text-text-secondary">{block.message.split('team@sbsfantasy.com').map((part, i) => (
+                          <span key={i}>{i > 0 && <a href={`mailto:team@sbsfantasy.com?subject=${encodeURIComponent(`Withdrawal help: ${user?.username ?? 'my account'}`)}`} className="font-medium text-banana underline underline-offset-2">team@sbsfantasy.com</a>}{part}</span>
+                        ))}</p>
                       </div>
                     ) : hasWinnings ? (
                       isEligible ? (
