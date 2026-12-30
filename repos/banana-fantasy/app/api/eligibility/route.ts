@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     const eligibility: EligibilityStatus = {
       isVerified: verification.tier1.verified,
       season: 2025,
-      w9Completed: false,
+      w9Completed: !!verification.w9,
       lastVerifiedDate: verification.tier1.verifiedAt,
       tier1Verified: verification.tier1.verified,
       tier2Verified: verification.tier2.verified,

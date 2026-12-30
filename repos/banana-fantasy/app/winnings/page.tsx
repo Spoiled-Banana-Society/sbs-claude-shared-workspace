@@ -9,6 +9,7 @@ import { useCardWinnings } from '@/hooks/useCardWinnings';
 import { WithdrawModal } from '@/components/modals/WithdrawModal';
 import { SelfCashOutModal } from '@/components/modals/SelfCashOutModal';
 import { VerificationModal } from '@/components/modals/VerificationModal';
+import { W9Modal } from '@/components/modals/W9Modal';
 import { Modal } from '@/components/ui/Modal';
 import { isDraftingOpen } from '@/lib/draftTypes';
 import type { PrizeHistoryItem } from '@/types';
@@ -51,6 +52,7 @@ export default function PrizesPage() {
   const [withdrawModal, setWithdrawModal] = useState<{ isOpen: boolean; prize?: PrizeHistoryItem }>({ isOpen: false });
   const [cashOutModal, setCashOutModal] = useState<{ isOpen: boolean; prize?: PrizeHistoryItem; statusMode?: boolean }>({ isOpen: false });
   const [showVerifyModal, setShowVerifyModal] = useState(false);
+  const [showW9, setShowW9] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [withdrawSuccess, setWithdrawSuccess] = useState<string | null>(null);
   // Hide the whole Winnings section until the season starts — no prizes exist
@@ -165,13 +167,13 @@ export default function PrizesPage() {
   // which they then cash out to bank; external wallet for web3 → done).
   // justVerified: called right after the ID check passes. People took "verified" for "done" and never sent the request
   // (nicksaucer, 2026-12-30), so the last step is asked on the spot; if they skip it, the page says what's left.
-  const [askWithdraw, setAskWithdraw] = useState<null | 'button' | 'verified'>(null);
+  const [askWithdraw, setAskWithdraw] = useState<null | 'button' | 'verified' | 'w9'>(null);
   const withdrawInFlight = useRef(false);   // a ref, not state: a double tap lands before React re-renders and would send two requests
   const askLater = () => {
     if (askWithdraw === 'verified') setWithdrawSuccess(`You're verified! Whenever you're ready, tap Withdraw to request your ${formatBalance(availableBalance)}.`);
     setAskWithdraw(null);
   };
-  const handleTransferWinnings = async (justVerified = false) => {
+  const handleTransferWinnings = async () => {
     if (!withdrawAll || withdrawing || withdrawInFlight.current) return;
     withdrawInFlight.current = true;
     setAskWithdraw(null);
@@ -184,11 +186,10 @@ export default function PrizesPage() {
         `Got it! You requested ${actual}. We send winnings in batches, usually within a few days, and you'll get a notification when yours is sent.`,
       );
     } catch (err) {
-      const isVerificationGate = err && typeof err === 'object' && 'requiresVerification' in err;
-      if (isVerificationGate && justVerified) {
-        // Passed the check a moment ago and still gated ($2,000+ total): never send them round the same ID form again.
-        setWithdrawSuccess('You\'re verified. Withdrawals past $2,000 total need a quick look from our team: email team@sbsfantasy.com and we\'ll take care of it.');
-      } else if (isVerificationGate) {
+      const gate = err && typeof err === 'object' && 'requiresVerification' in err ? (err as { requiresVerification: unknown }).requiresVerification : null;
+      if (gate === 'w9') {
+        setShowW9(true);   // $2,000+ this year: the tax form, then Withdraw now is asked again
+      } else if (gate) {
         setShowVerifyModal(true);
       } else {
         const msg = err instanceof Error ? err.message : 'Transfer failed';
@@ -271,9 +272,6 @@ export default function PrizesPage() {
             single primary action. The verification + withdraw state
             adapts inside the same card so the page never looks empty. */}
         {(() => {
-          const needsW9 =
-            !!eligibility?.geoState &&
-            (eligibility.cumulativeWithdrawals ?? 0) >= 2000;
           // On fetch error we don't know the balance — never render "$0.00"
           // as if it were fact (a user with real winnings would panic).
           const hasBalance = balanceUsdc >= 0.01;
@@ -439,17 +437,6 @@ export default function PrizesPage() {
                         Verify your identity once so payouts are instant
                       </span>
                     </button>
-                  )}
-                </div>
-              )}
-
-              {showWinnings && needsW9 && (
-                <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-bg-tertiary/60 border border-bg-tertiary px-3 py-2">
-                  <span className="text-sm text-text-primary">W9 (US tax form, $2k+ withdrawn)</span>
-                  {eligibility?.w9Completed ? (
-                    <Badge type="default" className="bg-success/20 text-success border-success/30">Submitted</Badge>
-                  ) : (
-                    <Badge type="default" className="bg-warning/20 text-warning border-warning/30">Required</Badge>
                   )}
                 </div>
               )}
@@ -690,14 +677,22 @@ export default function PrizesPage() {
       <Modal isOpen={askWithdraw !== null && !showVerifyModal} onClose={askLater} size="sm" sheetOnMobile>
         <div className="p-6 text-center">
           {askWithdraw === 'verified' && <p className="mb-2 text-sm font-semibold text-success">You&apos;re verified ✓</p>}
+          {askWithdraw === 'w9' && <p className="mb-2 text-sm font-semibold text-success">Tax form done ✓</p>}
           <p className="text-xl font-semibold tracking-tight text-text-primary">Withdraw {formatBalance(availableBalance)}?</p>
           <p className="mt-2 text-sm text-text-muted">We send winnings in batches, usually within a few days.</p>
           <div className="mt-6 flex flex-col gap-2">
-            <button type="button" onClick={() => { void handleTransferWinnings(askWithdraw === 'verified'); }} className="w-full rounded-full bg-banana px-6 py-3 text-sm font-semibold text-black transition hover:brightness-110 active:scale-[0.98]">Withdraw now</button>
+            <button type="button" onClick={() => { void handleTransferWinnings(); }} className="w-full rounded-full bg-banana px-6 py-3 text-sm font-semibold text-black transition hover:brightness-110 active:scale-[0.98]">Withdraw now</button>
             <button type="button" onClick={askLater} className="w-full rounded-full px-6 py-3 text-sm font-semibold text-text-muted transition hover:text-text-primary">Later</button>
           </div>
         </div>
       </Modal>
+
+      {showW9 && (
+        <W9Modal
+          onClose={() => { setShowW9(false); setWithdrawSuccess(`Your ${formatBalance(availableBalance)} is still here. Tap Withdraw whenever you're ready to finish the tax form.`); }}
+          onComplete={() => { setShowW9(false); eligibilityQuery.mutate(); setAskWithdraw('w9'); }}
+        />
+      )}
 
       {/* Direct entry to KYC from the eligibility CTA at the top of
           the page. Same modal CashOutModal launches inline; sharing it

@@ -20,6 +20,7 @@ import { json, jsonError, parseBody, requireString } from '@/lib/api/routeUtils'
 import { getPrivyUser } from '@/lib/auth';
 import { createWithdrawal } from '@/lib/db';
 import { getPersonaVerification, incrementCumulativeWithdrawals } from '@/lib/db-firestore';
+import { needsW9, W9_REQUIRED } from '@/lib/taxGate';
 import { logDirectWithdrawal } from '@/lib/offrampAudit';
 import { markPrizesProcessing, getPrizeClaimStates } from '@/lib/prizeOverlay';
 import { getPrizeHistoryForUser } from '@/lib/prizeHistory';
@@ -28,7 +29,6 @@ import { LOG_SOURCES } from '@/lib/logSources';
 import type { PrizeWin } from '@/types';
 
 const ETH_ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
-const KYC_THRESHOLD = 2000;
 
 async function fetchPendingWins(userId: string): Promise<PrizeWin[]> {
   // Same canonical merge the /api/prizes/history route serves (go-api
@@ -141,18 +141,8 @@ export async function POST(req: Request) {
       return jsonError('Total amount must be greater than zero', 400);
     }
 
-    // Tier 2 KYC threshold check on projected total.
-    const projectedCumulative = (verification.cumulativeWithdrawals || 0) + totalAmount;
-    if (projectedCumulative >= KYC_THRESHOLD && !verification.tier2.verified) {
-      return json(
-        {
-          requiresVerification: 'kyc',
-          message: 'Full identity verification required for withdrawals over $2,000',
-          cumulativeTotal: verification.cumulativeWithdrawals,
-        },
-        403,
-      );
-    }
+    // $2,000 or more this year: a signed W-9, once. The ID check they already passed is enough (Boris 2026-12-30).
+    if (await needsW9(userId, totalAmount, verification)) return json(W9_REQUIRED, 403);
 
     // Double-withdrawal guard. In the normal flow a prize that is
     // already 'processing' or 'paid' never reaches `targets` (the

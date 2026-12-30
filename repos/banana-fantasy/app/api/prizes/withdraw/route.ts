@@ -1,3 +1,4 @@
+import { needsW9, W9_REQUIRED } from '@/lib/taxGate';
 import { rateLimit, RATE_LIMITS } from "@/lib/rateLimit";
 export const dynamic = "force-dynamic";
 import { ApiError } from '@/lib/api/errors';
@@ -10,7 +11,6 @@ import { logger } from '@/lib/logger';
 import { LOG_SOURCES } from '@/lib/logSources';
 import type { PrizeWithdrawal, WithdrawalStatus } from '@/types';
 
-const KYC_THRESHOLD = 2000; // Cumulative withdrawal threshold for full KYC
 
 const API_BASE = process.env.NEXT_PUBLIC_SBS_API_URL || '';
 
@@ -77,11 +77,8 @@ export async function POST(req: Request) {
       return json({ requiresVerification: 'basic', message: 'Age and location verification required before withdrawal' }, 403);
     }
 
-    // Tier 2: Cumulative withdrawals >= $2k — must have full KYC
-    const projectedTotal = (verification.cumulativeWithdrawals || 0) + amount;
-    if (projectedTotal >= KYC_THRESHOLD && !verification.tier2.verified) {
-      return json({ requiresVerification: 'kyc', message: 'Full identity verification required for withdrawals over $2,000', cumulativeTotal: verification.cumulativeWithdrawals }, 403);
-    }
+    // $2,000 or more this year: a signed W-9, once. No second ID check.
+    if (await needsW9(userId.toLowerCase(), amount, verification)) return json(W9_REQUIRED, 403);
 
     let backendStatus: WithdrawalStatus | undefined;
     if (API_BASE) {

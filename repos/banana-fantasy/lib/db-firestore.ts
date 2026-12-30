@@ -4665,8 +4665,8 @@ export interface PersonaVerificationData {
   verifiedIdentity?: VerifiedIdentity;
   // Per-tax-year withdrawal totals (Phase 2 W9 trigger uses this).
   withdrawnByYear?: Record<string, number>;
-  // Per-tax-year W9 submission status.
-  hasW9?: Record<string, boolean>;
+  // Signed W-9 on file (one per person; the form itself is sealed in `taxForms`).
+  w9?: { signedAt: string; formId: string };
 }
 
 const DEFAULT_PERSONA: PersonaVerificationData = {
@@ -4692,7 +4692,7 @@ export async function getPersonaVerification(userId: string): Promise<PersonaVer
     cumulativeWithdrawals: data.cumulativeWithdrawals ?? 0,
     ...(data.verifiedIdentity ? { verifiedIdentity: data.verifiedIdentity } : {}),
     ...(data.withdrawnByYear ? { withdrawnByYear: data.withdrawnByYear } : {}),
-    ...(data.hasW9 ? { hasW9: data.hasW9 } : {}),
+    ...(data.w9 ? { w9: data.w9 } : {}),
   };
 }
 

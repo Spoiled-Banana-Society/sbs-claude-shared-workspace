@@ -19,7 +19,7 @@ interface VerificationModalProps {
 type Step = 'form' | 'submitting' | 'success' | 'error';
 
 // US states + DC. Used for the State dropdown when country is US.
-const US_STATES = [
+export const US_STATES = [
   { code: 'AL', name: 'Alabama' }, { code: 'AK', name: 'Alaska' },
   { code: 'AZ', name: 'Arizona' }, { code: 'AR', name: 'Arkansas' },
   { code: 'CA', name: 'California' }, { code: 'CO', name: 'Colorado' },
