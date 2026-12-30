@@ -316,6 +316,19 @@ export default function TermsPage() {
     return () => observer.disconnect();
   }, [sections]);
 
+  // A link like /terms#eligibility: open that section on phones (they start closed) and go to it. Each id exists twice
+  // (desktop list, phone list), so use the one on screen.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (!id || !sections.some((s) => s.id === id)) return;
+    setOpenMobile(id);
+    setActiveId(id);
+    const t = setTimeout(() => {
+      Array.from(document.querySelectorAll<HTMLElement>(`[id="${id}"]`)).find((el) => el.offsetParent !== null)?.scrollIntoView({ block: 'start' });
+    }, 150);
+    return () => clearTimeout(t);
+  }, [sections]);
+
   const scrollTo = useCallback((id: string) => {
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });

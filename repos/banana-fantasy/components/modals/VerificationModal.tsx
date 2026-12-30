@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useCallback } from 'react';
 import { Modal } from '../ui/Modal';
+import { BlockMessage } from '../ui/BlockMessage';
 import { usePrivy } from '@privy-io/react-auth';
 
 interface VerificationModalProps {
@@ -512,7 +513,7 @@ export function VerificationModal({ isOpen, onClose, userId: _userId, onComplete
         <div className="space-y-4">
           <div className="p-4 rounded-xl bg-error/10 border border-error/30">
             <p className="text-error font-semibold mb-1">{blockTitle || 'Verification not approved'}</p>
-            <p className="text-text-secondary text-sm">{error || 'Please try again.'}</p>
+            {blockTitle ? <BlockMessage message={error} className="text-text-secondary text-sm mt-1" /> : <p className="text-text-secondary text-sm">{error || 'Please try again.'}</p>}
           </div>
           <div className="flex gap-3">
             {!blockTitle && (
