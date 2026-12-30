@@ -13,8 +13,6 @@ interface Section {
 
 /* ────────── Sections ────────── */
 
-const LAST_UPDATED = 'February 13, 2026';
-
 function buildSections(): Section[] {
   return [
     {
@@ -47,6 +45,12 @@ function buildSections(): Section[] {
             <li>Not be located in a jurisdiction where participation in fantasy sports contests is prohibited by applicable law.</li>
             <li>Not have been previously banned or suspended from the Platform.</li>
           </ul>
+          {/* Same list the site enforces in lib/verifyBlockRules.ts: change both together. */}
+          <p>
+            <strong>Where withdrawals are not available:</strong> residents of <strong>Arizona, Hawaii, Idaho, Montana, Nevada
+            and Washington</strong>, and anyone outside the <strong>United States and Canada</strong>, cannot withdraw winnings.
+            This list may change.
+          </p>
           <p>
             By creating an account, you represent and warrant that you meet all eligibility requirements.
             We reserve the right to verify your identity and age at any time and to suspend accounts that do not comply.
@@ -347,9 +351,6 @@ export default function TermsPage() {
             ← Back to SBS
           </Link>
           <h1 className="text-3xl sm:text-4xl font-bold text-white mb-3">Terms of Service</h1>
-          <p className="text-gray-400">
-            Last updated: {LAST_UPDATED}
-          </p>
           <p className="text-sm text-gray-500 mt-2 max-w-2xl">
             Please read these Terms of Service carefully before using the Spoiled Banana Society platform.
             By accessing or using our services, you agree to be bound by these terms.
