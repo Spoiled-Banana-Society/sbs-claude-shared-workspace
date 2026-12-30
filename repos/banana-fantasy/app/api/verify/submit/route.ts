@@ -5,6 +5,7 @@ import { ApiError } from '@/lib/api/errors';
 import { json, jsonError } from '@/lib/api/routeUtils';
 import { getPrivyUser } from '@/lib/auth';
 import { savePersonaVerification, type VerifiedIdentity } from '@/lib/db-firestore';
+import { tellAdminBlocked, withdrawBlockFor } from '@/lib/withdrawBlock';
 import { checkBlockRules } from '@/lib/verifyBlockRules';
 import { buildIdentityHash, logKycAttempt } from '@/lib/kycAudit';
 import { logger } from '@/lib/logger';
@@ -324,9 +325,12 @@ export async function POST(req: Request) {
         blockReason: blockResult.message,
         durationMs: Date.now() - startMs,
       });
+      const block = withdrawBlockFor({ verifiedIdentity });
+      if (block) await tellAdminBlocked(userId, { verifiedIdentity }, block);
       return json({
         approved: false,
-        reason: blockResult.message || 'Verification not permitted in your jurisdiction.',
+        reason: block?.message || blockResult.message || 'Verification not permitted in your jurisdiction.',
+        blockTitle: block?.title,
         blockCode: blockResult.code,
       });
     }

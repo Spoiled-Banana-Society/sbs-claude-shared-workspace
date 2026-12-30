@@ -20,6 +20,7 @@ import { json, jsonError, parseBody, requireString } from '@/lib/api/routeUtils'
 import { getPrivyUser } from '@/lib/auth';
 import { createWithdrawal } from '@/lib/db';
 import { getPersonaVerification, incrementCumulativeWithdrawals } from '@/lib/db-firestore';
+import { tellAdminBlocked, withdrawBlockFor } from '@/lib/withdrawBlock';
 import { needsW9, W9_REQUIRED } from '@/lib/taxGate';
 import { logDirectWithdrawal } from '@/lib/offrampAudit';
 import { markPrizesProcessing, getPrizeClaimStates } from '@/lib/prizeOverlay';
@@ -90,6 +91,13 @@ export async function POST(req: Request) {
         { requiresVerification: 'basic', message: 'Identity verification required before withdrawal' },
         403,
       );
+    }
+
+    // Passed the ID check but lives somewhere we can't pay: refuse here too, not just on the ID screen (Boris 2026-12-30).
+    const block = withdrawBlockFor(verification);
+    if (block) {
+      await tellAdminBlocked(userId, verification, block);
+      return jsonError(`${block.title}. ${block.message}`, 403);
     }
 
     // Pull pending wins (Go API + synthetic, with overlays applied).

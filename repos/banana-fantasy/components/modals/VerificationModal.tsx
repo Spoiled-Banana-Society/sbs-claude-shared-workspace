@@ -95,6 +95,7 @@ export function VerificationModal({ isOpen, onClose, userId: _userId, onComplete
   const [idFile, setIdFile] = useState<File | null>(null);
   const [idPreview, setIdPreview] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [blockTitle, setBlockTitle] = useState(''); // ID is fine, but we can't pay where they live: retrying won't help
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Year range for DOB picker: 18+ today (max year = current - 18)
@@ -270,6 +271,7 @@ export function VerificationModal({ isOpen, onClose, userId: _userId, onComplete
         setTimeout(() => onComplete(), 1500);
       } else {
         setError(data.reason || 'Verification was not approved.');
+        setBlockTitle(data.blockTitle || '');
         setStep('error');
       }
     } catch (err) {
@@ -509,16 +511,18 @@ export function VerificationModal({ isOpen, onClose, userId: _userId, onComplete
       {step === 'error' && (
         <div className="space-y-4">
           <div className="p-4 rounded-xl bg-error/10 border border-error/30">
-            <p className="text-error font-semibold mb-1">Verification not approved</p>
+            <p className="text-error font-semibold mb-1">{blockTitle || 'Verification not approved'}</p>
             <p className="text-text-secondary text-sm">{error || 'Please try again.'}</p>
           </div>
           <div className="flex gap-3">
+            {!blockTitle && (
             <button
               onClick={() => setStep('form')}
               className="flex-1 py-3 rounded-xl font-semibold text-sm bg-bg-tertiary text-text-primary hover:bg-bg-elevated active:scale-[0.99] transition-all"
             >
               Try again
             </button>
+            )}
             <button
               onClick={handleClose}
               className="flex-1 py-3 rounded-xl font-semibold text-sm bg-banana text-black hover:brightness-110 active:scale-[0.99] transition-all"

@@ -385,6 +385,8 @@ export interface EligibilityStatus {
   isVerified: boolean;
   season: number;
   w9Completed: boolean;
+  /** Set when they passed the ID check but their state, country or age rules out payouts. */
+  withdrawBlock?: { title: string; message: string } | null;
   lastVerifiedDate?: string;
   // Persona verification tiers
   tier1Verified: boolean; // age + geo (first withdrawal)

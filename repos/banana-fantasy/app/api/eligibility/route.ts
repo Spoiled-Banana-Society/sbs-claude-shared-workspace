@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { ApiError } from '@/lib/api/errors';
 import { getSearchParam, json, jsonError } from '@/lib/api/routeUtils';
 import { getPersonaVerification } from '@/lib/db-firestore';
+import { withdrawBlockFor } from '@/lib/withdrawBlock';
 import type { EligibilityStatus } from '@/types';
 
 export async function GET(req: Request) {
@@ -23,6 +24,7 @@ export async function GET(req: Request) {
       isVerified: verification.tier1.verified,
       season: 2025,
       w9Completed: !!verification.w9,
+      withdrawBlock: verification.tier1.verified ? withdrawBlockFor(verification) : null,
       lastVerifiedDate: verification.tier1.verifiedAt,
       tier1Verified: verification.tier1.verified,
       tier2Verified: verification.tier2.verified,

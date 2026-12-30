@@ -1,3 +1,4 @@
+import { tellAdminBlocked, withdrawBlockFor } from '@/lib/withdrawBlock';
 import { needsW9, W9_REQUIRED } from '@/lib/taxGate';
 import { rateLimit, RATE_LIMITS } from "@/lib/rateLimit";
 export const dynamic = "force-dynamic";
@@ -75,6 +76,13 @@ export async function POST(req: Request) {
     // Tier 1: First withdrawal — must have age + geo verification
     if (!verification.tier1.verified) {
       return json({ requiresVerification: 'basic', message: 'Age and location verification required before withdrawal' }, 403);
+    }
+
+    // Passed the ID check but lives somewhere we can't pay: refuse here too, not just on the ID screen (Boris 2026-12-30).
+    const block = withdrawBlockFor(verification);
+    if (block) {
+      await tellAdminBlocked(userId.toLowerCase(), verification, block);
+      return jsonError(`${block.title}. ${block.message}`, 403);
     }
 
     // $2,000 or more this year: a signed W-9, once. No second ID check.

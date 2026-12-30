@@ -237,7 +237,7 @@ export default function PrizesPage() {
         // withdrawal yet. From the user's POV this is "ready to claim",
         // not "pending" (which sounds like waiting on us). Recolored
         // to banana yellow to match the Withdraw all CTA up top.
-        return <Badge type="default" className="bg-banana/15 text-banana border-banana/30">Ready</Badge>;
+        return eligibility?.withdrawBlock ? null : <Badge type="default" className="bg-banana/15 text-banana border-banana/30">Ready</Badge>;
     }
   };
 
@@ -279,6 +279,7 @@ export default function PrizesPage() {
           const showBalance = hasBalance || !showWinnings;
           const boxes = (showWinnings ? 1 : 0) + (showWinnings && cardWinnings.total > 0 ? 1 : 0) + (showBalance ? 1 : 0);
           const hasWinnings = !hasPrizeError && winningsAvailable > 0;
+          const block = eligibility?.withdrawBlock ?? null;
 
           return (
             <>
@@ -329,11 +330,16 @@ export default function PrizesPage() {
                     {hasPrizeError ? '—' : formatBalance(winningsAvailable)}
                   </p>
                   <p className="mt-1 text-[12px] text-text-muted">
-                    {hasWinnings ? 'Ready to withdraw' : 'Prizes you win land here'}
+                    {!hasWinnings ? 'Prizes you win land here' : block ? 'On your account' : 'Ready to withdraw'}
                   </p>
 
                   <div className="mt-6">
-                    {hasWinnings ? (
+                    {block ? (
+                      <div className="rounded-2xl border border-warning/30 bg-warning/[0.07] px-4 py-3.5">
+                        <p className="text-sm font-semibold text-text-primary">{block.title}</p>
+                        <p className="mt-1 text-[13px] leading-relaxed text-text-secondary">{block.message}</p>
+                      </div>
+                    ) : hasWinnings ? (
                       isEligible ? (
                         <div className="flex items-center gap-3 flex-wrap">
                           <button
@@ -419,7 +425,7 @@ export default function PrizesPage() {
 
               {/* Pre-verify nudge / verified pill when nothing is actionable
                   yet, so KYC is already done by the time they win. */}
-              {showWinnings && !hasBalance && !hasWinnings && !hasPrizeError && (
+              {showWinnings && !block && !hasBalance && !hasWinnings && !hasPrizeError && (
                 <div className="mb-3">
                   {isEligible ? (
                     <div className="inline-flex items-center gap-2 rounded-full bg-success/10 border border-success/30 px-3 py-1.5">
@@ -618,7 +624,7 @@ export default function PrizesPage() {
               {actionRequired.length > 0 && (
                 <div>
                   <h3 className={`text-xs font-semibold text-warning uppercase tracking-wider ${isEligible ? 'mb-3' : 'mb-1'}`}>
-                    Ready to withdraw
+                    {eligibility?.withdrawBlock ? 'On your account' : 'Ready to withdraw'}
                   </h3>
                   {!isEligible && (
                     <p className="text-[12px] text-text-muted mb-3">
@@ -700,7 +706,7 @@ export default function PrizesPage() {
       {showVerifyModal && (user?.walletAddress || user?.id) && (
         <VerificationModal
           isOpen={true}
-          onClose={() => setShowVerifyModal(false)}
+          onClose={() => { setShowVerifyModal(false); eligibilityQuery.mutate(); }}
           userId={(user?.walletAddress || user?.id) as string}
           instantComplete={showWinnings && availableBalance > 0}
           onComplete={() => {

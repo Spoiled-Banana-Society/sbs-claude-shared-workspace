@@ -45,11 +45,11 @@ export default function VerifyPage() {
           </div>
           <div className="flex items-center justify-between py-3">
             <div>
-              <p className="text-sm font-medium text-text-primary">Full Identity (KYC)</p>
-              <p className="text-xs text-text-muted">Required when cumulative withdrawals reach $2,000</p>
+              <p className="text-sm font-medium text-text-primary">W-9 tax form</p>
+              <p className="text-xs text-text-muted">Only if you withdraw $2,000 or more in a year. One short form, once.</p>
             </div>
-            {eligibility?.tier2Verified ? (
-              <span className="px-3 py-1 rounded-full text-xs font-medium bg-success/20 text-success">Verified</span>
+            {eligibility?.w9Completed ? (
+              <span className="px-3 py-1 rounded-full text-xs font-medium bg-success/20 text-success">Done</span>
             ) : (
               <span className="px-3 py-1 rounded-full text-xs font-medium bg-bg-elevated text-text-muted">When Needed</span>
             )}
