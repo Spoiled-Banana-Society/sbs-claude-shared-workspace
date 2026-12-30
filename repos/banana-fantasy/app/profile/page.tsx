@@ -318,7 +318,7 @@ export default function ProfilePage() {
                 <span className="text-white text-sm font-bold">$</span>
               </div>
               <div>
-                <p className="text-white/40 text-[11px] uppercase tracking-widest font-medium">Wallet Balance</p>
+                <p className="text-white/40 text-[11px] uppercase tracking-widest font-medium">Balance</p>
                 <p className="text-white font-bold text-2xl tabular-nums">
                   ${user.usdcBalance !== undefined ? user.usdcBalance.toFixed(2) : '0.00'}
                 </p>

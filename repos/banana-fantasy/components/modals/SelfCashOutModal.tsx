@@ -34,6 +34,8 @@ interface SelfCashOutModalProps {
   walletAddress?: string | null;
   /** Web2 (embedded) → gas-sponsored send. Web3 → wallet signs (we top up gas). */
   isEmbeddedWallet: boolean;
+  /** Called once the money has been sent, so the page can re-read the balance. */
+  onSent?: () => void;
   /** Called after KYC completes so the parent can refetch eligibility. */
   onVerified?: () => void;
   /** Copy-review preview: skip the KYC/jurisdiction preflight and render the
@@ -58,6 +60,7 @@ export function SelfCashOutModal({
   walletAddress,
   isEmbeddedWallet,
   onVerified,
+  onSent,
   previewMode = false,
 }: SelfCashOutModalProps) {
   const { getAccessToken } = usePrivy();
@@ -75,20 +78,23 @@ export function SelfCashOutModal({
   const [blockMsg, setBlockMsg] = useState<string | null>(null);
   const [showVerify, setShowVerify] = useState(false);
 
-  // Run the KYC/jurisdiction preflight whenever the modal opens.
+  // Run the preflight once per open. Balance is read through a ref: a balance refresh while the modal is up
+  // must not wipe what they typed or replace the "sent" screen.
+  const balanceRef = useRef(balanceUsdc); balanceRef.current = balanceUsdc;
+  const getTokenRef = useRef(getAccessToken); getTokenRef.current = getAccessToken;
   useEffect(() => {
     if (!isOpen) return;
     setTxHash(null);
     setErrorMsg(null);
     setConfirmed(false);
-    setAmount(balanceUsdc > 0 ? String(Math.floor(balanceUsdc * 100) / 100) : '');
+    setAmount(balanceRef.current > 0 ? String(Math.floor(balanceRef.current * 100) / 100) : '');
     // Copy-review preview: skip the preflight network call and show the form.
     if (previewMode) { setStep('form'); return; }
     setStep('checking');
     let cancelled = false;
     (async () => {
       try {
-        const token = await getAccessToken();
+        const token = await getTokenRef.current();
         const res = await fetch('/api/withdraw/preflight', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -104,7 +110,7 @@ export function SelfCashOutModal({
       }
     })();
     return () => { cancelled = true; };
-  }, [isOpen, balanceUsdc, getAccessToken, previewMode]);
+  }, [isOpen, previewMode]);
 
   const amountNum = Number(amount);
   const amountValid = Number.isFinite(amountNum) && amountNum > 0 && amountNum <= balanceUsdc + 1e-9;
@@ -112,8 +118,10 @@ export function SelfCashOutModal({
   const sending = step === 'sending';
   const canSend = addressValid && confirmed && amountValid;
 
+  const sendInFlight = useRef(false); // one tap = one send; state alone lets a fast double tap send real money twice
   const handleSend = async () => {
-    if (!canSend) return;
+    if (!canSend || sendInFlight.current) return;
+    sendInFlight.current = true;
     setStep('sending');
     setErrorMsg(null);
     const to = address.trim() as Address;
@@ -147,10 +155,12 @@ export function SelfCashOutModal({
       const msg = err instanceof Error ? err.message : 'Send failed';
       setErrorMsg(/user (rejected|denied)|cancelled/i.test(msg) ? 'Send cancelled' : msg);
       setStep('error');
+    } finally {
+      sendInFlight.current = false;
     }
   };
 
-  const close = () => { setShowVerify(false); onClose(); };
+  const close = () => { if (step === 'done') onSent?.(); setShowVerify(false); onClose(); };
 
   // ---- KYC ----
   if (showVerify && (walletAddress)) {
@@ -165,7 +175,7 @@ export function SelfCashOutModal({
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={close} title="Cash out" size="md">
+    <Modal isOpen={isOpen} onClose={close} title="Cash out" size="md" sheetOnMobile>
       {step === 'checking' && (
         <div className="py-10 text-center text-text-muted text-sm">Checking your account…</div>
       )}
@@ -188,19 +198,19 @@ export function SelfCashOutModal({
       {(step === 'form' || step === 'sending') && (
         <div className="space-y-5">
           <div>
-            <p className="text-text-muted text-sm">You&apos;re cashing out</p>
+            <p className="text-text-muted text-sm">Your balance</p>
             <p className="text-3xl font-bold text-banana">${balanceUsdc.toFixed(2)}</p>
           </div>
 
           {/* Step-by-step — works even for someone who's never touched crypto. */}
           <div className="rounded-xl bg-bg-tertiary/50 border border-bg-tertiary p-4 space-y-3">
-            <p className="text-text-primary font-semibold text-sm">How to cash out to your bank</p>
+            <p className="text-text-primary font-semibold text-sm">How to cash out</p>
             <ol className="space-y-2.5 text-text-secondary text-xs leading-relaxed list-none">
               <li><span className="text-banana font-bold">1.</span> Create a free account at <a href="https://www.coinbase.com/signup" target="_blank" rel="noopener noreferrer" className="text-banana underline">coinbase.com</a> (or the Coinbase app) and verify your ID.</li>
               <li><span className="text-banana font-bold">2.</span> In Coinbase, search for <strong>USDC</strong> and open it, then choose <strong>Receive crypto</strong> and pick the <strong className="text-banana">Base</strong> network. <span className="text-text-muted">(On the app: tap <strong>Transfer → Receive crypto</strong>. On desktop: it&apos;s in the right-hand panel.)</span> ⚠️ The network MUST be Base — picking the wrong one loses your funds.</li>
               <li><span className="text-banana font-bold">3.</span> Copy the address Coinbase shows you and paste it below.</li>
               <li><span className="text-banana font-bold">4.</span> Hit send — your USDC lands in your Coinbase account in seconds (we cover the network fee).</li>
-              <li><span className="text-banana font-bold">5.</span> In Coinbase, tap <strong>Cash out → Withdraw</strong> — to your bank (1–3 days) or use an instant option (e.g. debit card).</li>
+              <li><span className="text-banana font-bold">5.</span> In Coinbase, sell the USDC for dollars, then tap <strong>Cash out</strong>. Send it to your bank (1–3 days), a debit card, or PayPal (US only).</li>
             </ol>
           </div>
 
@@ -232,9 +242,11 @@ export function SelfCashOutModal({
             {amount && !amountValid && <p className="text-error text-xs">Enter an amount between $0 and your ${balanceUsdc.toFixed(2)} balance.</p>}
           </div>
 
+          <p className="text-text-muted text-xs">First time? Send $1 first. Once you see it in Coinbase, come back and send the rest.</p>
+
           <label className="flex items-start gap-2.5 cursor-pointer">
             <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-0.5 accent-banana w-4 h-4" />
-            <span className="text-text-secondary text-xs leading-relaxed">I confirm this is my own <strong>USDC</strong> address on the <strong className="text-banana">Base</strong> network. I understand sends are irreversible.</span>
+            <span className="text-text-secondary text-xs leading-relaxed">I confirm this is my own <strong>USDC</strong> address on the <strong className="text-banana">Base</strong> network. I understand it can&apos;t be undone.</span>
           </label>
 
           <button
@@ -261,7 +273,7 @@ export function SelfCashOutModal({
             <p className="text-text-primary font-semibold text-sm">Last steps — in Coinbase</p>
             <ol className="space-y-2 text-text-secondary text-xs leading-relaxed">
               <li><span className="text-banana font-bold">1.</span> Once the USDC shows up, tap <strong>Sell</strong> and convert it to USD.</li>
-              <li><span className="text-banana font-bold">2.</span> Tap <strong>Cash out</strong> — pick your bank (1–3 business days, free) or an <strong>instant</strong> debit-card payout (small fee). First time, you&apos;ll link your payout method.</li>
+              <li><span className="text-banana font-bold">2.</span> Tap <strong>Cash out</strong> — pick your bank (1–3 business days), a debit card (faster, small fee) or PayPal (US only). First time, you&apos;ll link your payout method.</li>
             </ol>
           </div>
           <button onClick={close} className="w-full py-3 rounded-xl bg-bg-tertiary text-text-primary font-semibold text-sm hover:bg-bg-elevated transition-colors">Done</button>

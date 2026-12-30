@@ -101,6 +101,10 @@ export function Header({ onEditProfile, onShowTutorial: _onShowTutorial }: Heade
     return () => clearTimeout(t);
   }, [stillResolving]);
   const showAuthSkeleton = stillResolving && !resolveTimedOut;
+  // The money chip is the player's balance. While drafting is closed there is nothing to top up for, so no "+", no "$0",
+  // and a tap opens the page with their winnings and balance (Boris 2026-12-30). Back to "add funds" when drafts open.
+  const showMoneyChip = DEPOSITS_ENABLED && isLoggedIn && !!user && !user.draftBlocked && (!promosRetired() || (user.usdcBalance ?? 0) >= 0.01);
+  const openMoney = () => { if (promosRetired()) router.push('/winnings'); else setShowAddFunds(true); };
 
   // Yellow badge next to the Admin link. Only polls when this wallet
   // is on the admin allowlist; non-admin sessions never hit the API.
@@ -253,14 +257,14 @@ export function Header({ onEditProfile, onShowTutorial: _onShowTutorial }: Heade
                     a banana pill so adding funds is the one thing that pops.
                     Whole dollars only (Richard 7/21 — cents pushed the avatar
                     off-screen on iPhone). */}
-                {DEPOSITS_ENABLED && isLoggedIn && user && !user.draftBlocked && (
+                {showMoneyChip && user && (
                   <button
-                    onClick={() => setShowAddFunds(true)}
-                    aria-label={`Balance: $${(user.usdcBalance ?? 0).toFixed(2)} — add funds`}
+                    onClick={openMoney}
+                    aria-label={`Balance: $${(user.usdcBalance ?? 0).toFixed(2)}${promosRetired() ? '' : ' — add funds'}`}
                     className="group md:hidden flex items-center gap-1 mr-1 px-1.5 py-[5px] rounded-full border border-banana/50 bg-banana/10 hover:bg-banana/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3E216]"
                   >
                     <span className="text-[13px] font-bold text-white tabular-nums leading-none">${Math.floor(user.usdcBalance ?? 0)}</span>
-                    <span className="flex items-center justify-center w-[16px] h-[16px] rounded-full border-[1.5px] border-white/80 text-white text-[12px] font-bold leading-none">+</span>
+                    {!promosRetired() && <span className="flex items-center justify-center w-[16px] h-[16px] rounded-full border-[1.5px] border-white/80 text-white text-[12px] font-bold leading-none">+</span>}
                   </button>
                 )}
 
@@ -291,22 +295,22 @@ export function Header({ onEditProfile, onShowTutorial: _onShowTutorial }: Heade
                   {/* Deposit chip — DESKTOP. Right of the passes (Boris
                       2026-07-22), banana pill treatment so it reads as THE
                       money action on a busy header. */}
-                  {DEPOSITS_ENABLED && isLoggedIn && user && !user.draftBlocked && (
+                  {showMoneyChip && user && (
                     <Tooltip
                       content={
                         <div className="text-center">
-                          <p className="font-semibold">Deposit Funds to Draft</p>
-                          <p className="text-text-secondary text-xs mt-1">Add money here — every draft is $25</p>
+                          <p className="font-semibold">{promosRetired() ? 'Your balance' : 'Deposit Funds to Draft'}</p>
+                          <p className="text-text-secondary text-xs mt-1">{promosRetired() ? 'See your winnings and balance' : 'Add money here — every draft is $25'}</p>
                         </div>
                       }
                     >
                       <button
-                        onClick={() => setShowAddFunds(true)}
-                        aria-label={`Balance: $${(user.usdcBalance ?? 0).toFixed(2)} — add funds`}
+                        onClick={openMoney}
+                        aria-label={`Balance: $${(user.usdcBalance ?? 0).toFixed(2)}${promosRetired() ? '' : ' — add funds'}`}
                         className="group flex items-center gap-1 mx-1 px-2.5 py-[6px] rounded-full border border-banana/50 bg-banana/10 hover:bg-banana/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3E216]"
                       >
                         <span className="text-sm font-bold text-white tabular-nums leading-none">${(user.usdcBalance ?? 0) >= 100 ? Math.floor(user.usdcBalance ?? 0) : (user.usdcBalance ?? 0).toFixed(2)}</span>
-                        <span className="flex items-center justify-center w-[17px] h-[17px] rounded-full border-[1.5px] border-white/80 text-white text-[12px] font-bold leading-none">+</span>
+                        {!promosRetired() && <span className="flex items-center justify-center w-[17px] h-[17px] rounded-full border-[1.5px] border-white/80 text-white text-[12px] font-bold leading-none">+</span>}
                       </button>
                     </Tooltip>
                   )}

@@ -18,7 +18,7 @@ import { isWalletAdmin } from '@/lib/adminAllowlist';
 import { hasSeasonStarted } from '@/lib/draftTypes';
 
 export default function PrizesPage() {
-  const { isLoggedIn, setShowLoginModal, user, isEmbeddedWallet } = useAuth();
+  const { isLoggedIn, setShowLoginModal, user, isEmbeddedWallet, refreshBalance } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   const prizesQuery = usePrizes({ userId: user?.walletAddress ?? user?.id });
@@ -65,6 +65,7 @@ export default function PrizesPage() {
   // "Balance" line rather than folding it into the prize total.
   const [walletUsdc, setWalletUsdc] = useState(0);
   const walletForBalance = user?.walletAddress;
+  const [balanceTick, setBalanceTick] = useState(0); // bumped after a cash out so the old balance doesn't linger
   useEffect(() => {
     if (!walletForBalance) { setWalletUsdc(0); return; }
     let cancelled = false;
@@ -73,7 +74,7 @@ export default function PrizesPage() {
       .then((d) => { if (!cancelled && d && typeof d.usdc === 'number') setWalletUsdc(d.usdc); })
       .catch(() => { /* best-effort — Winnings still shows */ });
     return () => { cancelled = true; };
-  }, [walletForBalance]);
+  }, [walletForBalance, balanceTick]);
 
   // Two SEPARATE pots, shown separately (no longer summed into one misleading
   // "available" number):
@@ -275,7 +276,10 @@ export default function PrizesPage() {
             (eligibility.cumulativeWithdrawals ?? 0) >= 2000;
           // On fetch error we don't know the balance — never render "$0.00"
           // as if it were fact (a user with real winnings would panic).
-          const hasBalance = balanceUsdc > 0;
+          const hasBalance = balanceUsdc >= 0.01;
+          // A $0.00 box first was what most people saw here (Boris 2026-12-30): prizes come first, Balance only when it holds something.
+          const showBalance = hasBalance || !showWinnings;
+          const boxes = (showWinnings ? 1 : 0) + (showWinnings && cardWinnings.total > 0 ? 1 : 0) + (showBalance ? 1 : 0);
           const hasWinnings = !hasPrizeError && winningsAvailable > 0;
 
           return (
@@ -284,61 +288,14 @@ export default function PrizesPage() {
                   Winnings (prizes we're holding, on the cards). No longer
                   summed into one misleading "available" number. Winnings is
                   dormant ($0) until the season produces prizes. */}
-              <div className={`grid gap-3 ${showWinnings ? (cardWinnings.total > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-2') : ''} mb-3`}>
-
-                {/* ---- Balance ---- */}
-                <div className="rounded-3xl border border-white/[0.06] bg-gradient-to-br from-banana/[0.10] via-banana/[0.04] to-transparent p-6 sm:p-8">
-                  <p className="text-[13px] font-medium text-text-muted">Balance</p>
-                  <p className="mt-2 text-4xl sm:text-5xl font-semibold tracking-tight text-text-primary">
-                    {formatBalance(balanceUsdc)}
-                  </p>
-                  <p className="mt-1 text-[12px] text-text-muted">
-                    {isEmbeddedWallet ? 'Cash out anytime' : 'USDC in your connected wallet'}
-                  </p>
-
-                  <div className="mt-6">
-                    {!isEmbeddedWallet ? (
-                      // Web3: their balance IS the USDC in their own MetaMask —
-                      // it's already theirs, nothing to "cash out". Only winnings
-                      // (held by us) need a withdrawal.
-                      <p className="text-sm text-text-muted">
-                        Already in your connected wallet — it&apos;s yours to spend or move anytime.
-                      </p>
-                    ) : hasBalance ? (
-                      // Balance is the user's OWN wallet money (team sales,
-                      // transferred winnings) — no KYC gate. They can cash it out
-                      // or spend it freely. Verification only applies to Winnings.
-                      <div className="flex items-center gap-3 flex-wrap">
-                        <button
-                          onClick={() => setCashOutModal({ isOpen: true })}
-                          className="inline-flex items-center justify-center px-6 py-3 rounded-full bg-banana hover:brightness-110 active:scale-[0.98] text-black font-semibold text-sm transition-all"
-                        >
-                          Cash out to bank
-                        </button>
-                        <p className="text-[11px] text-text-muted ml-auto text-right">
-                          Sent to your Coinbase, then your bank
-                        </p>
-                      </div>
-                    ) : (
-                      <p className="text-sm text-text-muted">When you sell a team, the money shows up here.</p>
-                    )}
-                  </div>
-
-                  {/* What the balance can be used for — web2 only (web3 pays from
-                      their wallet directly, so the card-vs-balance framing N/A). */}
-                  {isEmbeddedWallet && isDraftingOpen() && (
-                    <p className="mt-4 text-[11px] text-text-muted leading-relaxed border-t border-white/[0.06] pt-3">
-                      Instead of paying by card, you can use your balance to buy teams in the marketplace or draft passes — a draft pass needs the full $25, so balance only covers one when it&apos;s $25+.
-                    </p>
-                  )}
-                </div>
+              <div className={`grid grid-cols-1 gap-3 ${boxes === 3 ? 'sm:grid-cols-3' : boxes === 2 ? 'sm:grid-cols-2' : 'sm:max-w-xl'} mb-3`}>
 
                 {/* ---- On your cards: weekly prizes not yet moved into Winnings ---- */}
                 {showWinnings && cardWinnings.total > 0 && (
                 <div className="rounded-3xl border border-banana/25 bg-banana/[0.05] p-6 sm:p-8">
                   <p className="text-[13px] font-medium text-text-muted">On your cards</p>
                   <p className="mt-2 text-4xl sm:text-5xl font-semibold tracking-tight text-banana">{formatBalance(cardWinnings.total)}</p>
-                  <p className="mt-1 text-[12px] text-text-muted">Weekly prizes sitting on your teams · move them into Winnings to withdraw</p>
+                  <p className="mt-1 text-[12px] text-text-muted">Prizes sitting on your teams. Move them into Winnings to withdraw.</p>
                   <div className="mt-6 flex items-center gap-3 flex-wrap">
                     <button
                       onClick={() => { void handleTransferCards(); }}
@@ -354,7 +311,7 @@ export default function PrizesPage() {
                       <li key={c.tokenId} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                         <div className="min-w-0">
                           <p className="font-semibold text-white truncate">{c.leagueName || `Team #${c.tokenId}`}</p>
-                          <p className="text-[11px] text-text-muted truncate">{c.awards.map((a) => (a as { label?: string }).label || `Week ${a.week} · ${a.place === 1 ? '1st' : a.place === 2 ? '2nd' : a.place === 3 ? '3rd' : `${a.place}th`} overall`).join(' · ')}</p>
+                          <p className="text-[11px] text-text-muted">{c.awards.map((a) => (a as { label?: string }).label || `Week ${a.week} · ${a.place === 1 ? '1st' : a.place === 2 ? '2nd' : a.place === 3 ? '3rd' : `${a.place}th`} overall`).join(' · ')}</p>
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
                           <span className="font-bold text-banana tabular-nums">{formatBalance(c.onCard)}</span>
@@ -409,6 +366,55 @@ export default function PrizesPage() {
                       <p className="text-sm text-text-muted">When one of your teams wins a prize, move it here from the card to withdraw it.</p>
                     )}
                   </div>
+                </div>
+                )}
+
+                {/* ---- Balance (money from sold teams): last, and only when there is any ---- */}
+                {showBalance && (
+                <div className="rounded-3xl border border-white/[0.06] bg-gradient-to-br from-banana/[0.10] via-banana/[0.04] to-transparent p-6 sm:p-8">
+                  <p className="text-[13px] font-medium text-text-muted">Balance</p>
+                  <p className="mt-2 text-4xl sm:text-5xl font-semibold tracking-tight text-text-primary">
+                    {formatBalance(balanceUsdc)}
+                  </p>
+                  <p className="mt-1 text-[12px] text-text-muted">
+                    {isEmbeddedWallet ? 'Money from teams you sold, or money you added' : 'USDC in your connected wallet'}
+                  </p>
+
+                  <div className="mt-6">
+                    {!isEmbeddedWallet ? (
+                      // Web3: their balance IS the USDC in their own MetaMask —
+                      // it's already theirs, nothing to "cash out". Only winnings
+                      // (held by us) need a withdrawal.
+                      <p className="text-sm text-text-muted">
+                        Already in your connected wallet — it&apos;s yours to spend or move anytime.
+                      </p>
+                    ) : hasBalance ? (
+                      // Balance is the user's OWN wallet money (team sales,
+                      // transferred winnings) — no KYC gate. They can cash it out
+                      // or spend it freely. Verification only applies to Winnings.
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <button
+                          onClick={() => setCashOutModal({ isOpen: true })}
+                          className="inline-flex items-center justify-center px-6 py-3 rounded-full bg-banana hover:brightness-110 active:scale-[0.98] text-black font-semibold text-sm transition-all"
+                        >
+                          Cash out
+                        </button>
+                        <p className="text-[11px] text-text-muted">
+                          Goes to your Coinbase account. From there, move it to your bank or PayPal (US).
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-text-muted">When you sell a team, the money shows up here.</p>
+                    )}
+                  </div>
+
+                  {/* What the balance can be used for — web2 only (web3 pays from
+                      their wallet directly, so the card-vs-balance framing N/A). */}
+                  {isEmbeddedWallet && isDraftingOpen() && (
+                    <p className="mt-4 text-[11px] text-text-muted leading-relaxed border-t border-white/[0.06] pt-3">
+                      Instead of paying by card, you can use your balance to buy teams in the marketplace or draft passes — a draft pass needs the full $25, so balance only covers one when it&apos;s $25+.
+                    </p>
+                  )}
                 </div>
                 )}
               </div>
@@ -677,6 +683,7 @@ export default function PrizesPage() {
         balanceUsdc={cashOutModal.prize?.amount ?? balanceUsdc}
         walletAddress={user?.walletAddress}
         isEmbeddedWallet={isEmbeddedWallet}
+        onSent={() => { setBalanceTick((t) => t + 1); void refreshBalance(); }}
         onVerified={() => { eligibilityQuery.mutate(); }}
       />
 
