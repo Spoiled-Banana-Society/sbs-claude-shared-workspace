@@ -35,6 +35,8 @@ export interface PlayoffEntry {
   podLeft?: number | null;
   /** The Finals (Week 17): live place among the 155, its score, what that place pays, players still to play. Absent until teams are in. */
   finals?: { rank: number; score: number; win: number; left: number | null; started: boolean; of: number };
+  /** A team that lost in a pod: the round, its pod and the place it finished there. */
+  lost?: { round: number; pod: number; rank: number | null };
 }
 
 export async function GET(req: Request) {
@@ -63,6 +65,7 @@ export async function GET(req: Request) {
     const pod = stage === 'round2' ? Number(x.r2Pod ?? 0) || null : stage === 'round1' ? Number(x.r1Pod ?? 0) || null : null;
     return {
       cardId: d.id, token: x.token ? String(x.token) : null, leagueId: x.leagueId ? String(x.leagueId) : null, leagueName: String(x.leagueName ?? ''),
+      ...(stage === 'out' && (x.outRound === 1 || x.outRound === 2) && Number(x[`r${x.outRound}Pod`]) > 0 ? { lost: { round: x.outRound, pod: Number(x[`r${x.outRound}Pod`]), rank: Number(x[`r${x.outRound}Rank`]) || null } } : {}),
       stage, alive: x.alive !== false, finalsDirect: !!x.finalsDirect, hofTrack: !!x.hofTrack, via: String(x.via ?? ''), pod, round,
     };
   });

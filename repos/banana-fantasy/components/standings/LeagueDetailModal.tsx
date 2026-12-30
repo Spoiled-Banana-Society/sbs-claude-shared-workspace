@@ -570,7 +570,10 @@ export function LeagueDetailModal({ league, initialTab, initialPlayer, walletAdd
         : 0;
       const displayName = resolveUser(key).name;
       const sc = scoredByOwner[key.toLowerCase()];
-      const score = scoresByOwner[key] ?? (sc ? { seasonScore: sc.scoreSeason, weekScore: sc.scoreWeek, rank: sc.weeklyRank, leagueRank: sc.leagueRank } : undefined);
+      // sc = the week being viewed. scoresByOwner = the teams' numbers right now, so it only fits the current week: a finished
+      // week showed today's totals under its name, e.g. "Week 14 · final" with playoff points in it (FF Chris, 2026-12-30).
+      const ofWeek = sc ? { seasonScore: sc.scoreSeason, weekScore: sc.scoreWeek, rank: sc.weeklyRank, leagueRank: sc.leagueRank } : undefined;
+      const score = weekNumber < maxWeek ? ofWeek : scoresByOwner[key] ?? ofWeek;
       return {
         ownerKey: key,
         displayName,
@@ -589,7 +592,7 @@ export function LeagueDetailModal({ league, initialTab, initialPlayer, walletAdd
       if (b.hasScores) return 1;
       return 0;
     });
-  }, [playerKeys, allRosters, walletAddress, scoresByOwner, scoredByOwner, resolveUser, effectiveKey]);
+  }, [playerKeys, allRosters, walletAddress, scoresByOwner, scoredByOwner, resolveUser, effectiveKey, weekNumber, maxWeek]);
 
   // Build board grid
   const { boardGrid, drafterOrder } = useMemo(() => {
@@ -1191,8 +1194,8 @@ export function LeagueDetailModal({ league, initialTab, initialPlayer, walletAdd
                             </div>
                           </div>
 
-                          {/* Advance line between rank 2 and 3 */}
-                          {entry.rank === 2 && standingsEntries.length > 2 && (
+                          {/* Advance line between rank 2 and 3 (regular season only: from Week 15 the pods decide) */}
+                          {entry.rank === 2 && weekNumber <= 14 && standingsEntries.length > 2 && (
                             <div className="flex items-center gap-2 px-3 py-1.5">
                               <div className="flex-1 h-px bg-green-500/30" />
                               <span className="text-[9px] uppercase tracking-wider text-green-500/50 font-medium">Advance</span>

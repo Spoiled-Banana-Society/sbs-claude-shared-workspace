@@ -18,6 +18,7 @@ import { useCardWinnings } from '@/hooks/useCardWinnings';
 import { useTokenStats } from '@/hooks/useTokenStats';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { usePlayoffEntries } from '@/hooks/usePlayoffs';
+import { useLeagueFinish } from '@/hooks/useLeagueFinish';
 import { PlayoffPodModal } from '@/components/standings/PlayoffPodModal';
 import { HofTrackModal } from '@/components/standings/HofTrackModal';
 import { MyPodsModal } from '@/components/standings/MyPodsModal';
@@ -146,6 +147,7 @@ export default function StandingsPage() {
 
   // Teams to show = teams the user drafted + teams they own but didn't draft
   // (bought on the marketplace), minus any drafted team they've since sold.
+  const finish = useLeagueFinish(currentWeekNumber() >= 15);
   const mergedLeagues = useMemo(() => {
     const draftedIds = new Set(leagues.map(l => l.id));
     const draftedTokenIds = new Set(leagues.map(l => String(l.tokenId ?? '')).filter(Boolean));
@@ -180,8 +182,10 @@ export default function StandingsPage() {
       extra.push(row);
     }
     const base = extra.length ? [...leagues, ...extra] : leagues;
-    return notOwnedLeagueIds.size ? base.filter(l => !notOwnedLeagueIds.has(l.id)) : base;
-  }, [leagues, myNfts, notOwnedLeagueIds, boughtStats]);
+    // After Week 14 the league place and points are final: show those, not the engine's, which keep moving through the playoffs.
+    const settled = finish ? base.map(l => { const p = finish.get(String(l.tokenId ?? '')); return p ? { ...l, leagueRank: p.place, seasonScore: p.points } : l; }) : base;
+    return notOwnedLeagueIds.size ? settled.filter(l => !notOwnedLeagueIds.has(l.id)) : settled;
+  }, [leagues, myNfts, notOwnedLeagueIds, boughtStats, finish]);
 
   // Row id -> that row's OWN NFT (drafted rows by their tokenId, bought rows by
   // theirs) — never "some NFT in this league".
@@ -206,10 +210,16 @@ export default function StandingsPage() {
   const playoffFor = React.useCallback((l: League) => {
     if (!playoffs.ready) return undefined;
     const e = playoffs.find(nftByLeague.get(l.id)?.tokenId ?? l.tokenId, l.id);
-    if (!e || !e.alive || e.stage === 'out') return { kind: 'out' as const, hofTrack: !!e?.hofTrack };   // the HOF race (weeks 15–17) carries on after a team is out of the pods
+    if (!e || !e.alive || e.stage === 'out') return { kind: 'out' as const, hofTrack: !!e?.hofTrack, lost: e?.lost, missed: !e && !!finish && l.leagueRank > 2, cardId: e?.cardId };   // the HOF race (weeks 15–17) carries on after a team is out of the pods
     if (e.stage === 'finals') return { kind: 'finals' as const, hofTrack: e.hofTrack, finals: e.finals };
     return { kind: 'pod' as const, pod: e.pod, round: e.round, hofTrack: e.hofTrack, cardId: e.cardId, podRank: e.podRank ?? null, podScore: e.podScore ?? null, podStarted: !!e.podStarted, podAdvancing: !!e.podAdvancing || sv.wild.includes(e.cardId), final: sv.final && !!e.podStarted, podLeft: e.podLeft ?? null };
-  }, [playoffs, nftByLeague, sv.wild, sv.final]);
+  }, [playoffs, nftByLeague, sv.wild, sv.final, finish]);
+  // How a finished team's season ended, for the chips, headings and order: lost in Round 2 / Round 1, or never made the playoffs.
+  const endOf = React.useCallback((l: League): 'r2' | 'r1' | 'missed' | 'out' | null => {
+    const k = playoffFor(l);
+    if (k?.kind === 'out') return k.lost ? (k.lost.round === 2 ? 'r2' : 'r1') : k.missed ? 'missed' : 'out';
+    return k?.kind === 'pod' && k.final && !k.podAdvancing ? 'out' : null;
+  }, [playoffFor]);
   const [podView, setPodView] = useState<{ round: number; pod: number; cardId?: string } | null>(null);
   const [hofOpen, setHofOpen] = useState(false);
   const [myPodsOpen, setMyPodsOpen] = useState(false);
@@ -242,7 +252,7 @@ export default function StandingsPage() {
   // Standing filter (2026-09-15, user ask: "how many of my teams are in 1st / 2nd"). Pure client-side — the
   // numbers are already on every league row, so this costs nothing.
   // 'all' | league place 1–10 | 'top5' (overall weekly top 5). Boris 2026-09-21: show every place they hold, not just 1st/2nd.
-  const [rankFilter, setRankFilter] = useState<'all' | 'top5' | 'playoffs' | 'finals' | 'hof' | 'out' | 'adv' | 'chase' | 'money' | number>('all');
+  const [rankFilter, setRankFilter] = useState<'all' | 'top5' | 'playoffs' | 'finals' | 'hof' | 'out' | 'r2' | 'r1' | 'missed' | 'adv' | 'chase' | 'money' | number>('all');
   // Prize money still sitting on a team's card (0 if none).
   const moneyOn = React.useCallback((l: League) => (cardWinnings.byToken.get(nftByLeague.get(l.id)?.tokenId ?? l.tokenId ?? '') ?? cardWinnings.byDraft.get(String(l.id).split('::')[0]))?.onCard ?? 0, [cardWinnings.byToken, cardWinnings.byDraft, nftByLeague]);
   // Type filter persists in the URL (?type=jackpot) so a refresh / hard refresh
@@ -307,7 +317,7 @@ export default function StandingsPage() {
     else if (rankFilter === 'playoffs') result = result.filter((l) => { const k = playoffFor(l)?.kind; return k === 'pod' || k === 'finals'; });
     else if (rankFilter === 'finals') result = result.filter((l) => playoffFor(l)?.kind === 'finals');
     else if (rankFilter === 'hof') result = result.filter((l) => !!playoffFor(l)?.hofTrack);
-    else if (rankFilter === 'out') result = result.filter((l) => { const k = playoffFor(l); return k?.kind === 'out' || (k?.kind === 'pod' && k.final && !k.podAdvancing); });
+    else if (rankFilter === 'out' || rankFilter === 'r2' || rankFilter === 'r1' || rankFilter === 'missed') result = result.filter((l) => endOf(l) === rankFilter);
     else if (rankFilter === 'money') result = result.filter((l) => moneyOn(l) > 0);
     else if (rankFilter === 'adv') result = result.filter((l) => { const k = playoffFor(l); return k?.kind === 'pod' && k.podStarted && k.podAdvancing; });
     else if (rankFilter === 'chase') result = result.filter((l) => { const k = playoffFor(l); return k?.kind === 'pod' && k.podStarted && !k.podAdvancing; });
@@ -393,6 +403,12 @@ export default function StandingsPage() {
           const sa = Number((a as { weeklyScore?: number }).weeklyScore ?? 0), sb = Number((b as { weeklyScore?: number }).weeklyScore ?? 0);
           if (sa !== sb) return sb - sa;
         }
+        if (ga === 2) {   // finished: furthest first (Round 2, Round 1, missed), then best pod place
+          const o = { r2: 0, r1: 1, missed: 2, out: 3 }; const ea = o[endOf(a) ?? 'out'], eb = o[endOf(b) ?? 'out'];
+          if (ea !== eb) return ea - eb;
+          const la = ka?.kind === 'out' ? ka.lost?.rank ?? 99 : 99, lb = kb?.kind === 'out' ? kb.lost?.rank ?? 99 : 99;
+          if (la !== lb) return la - lb;
+        }
       }
       if (sortOrder === 'rank') {
         // 1st..10th, unscored teams last; ties by season points, then newest league.
@@ -410,7 +426,7 @@ export default function StandingsPage() {
       return sortOrder === 'oldest' ? idNumA - idNumB : idNumB - idNumA;
     });
     return result;
-  }, [mergedLeagues, teamSearch, sortOrder, typeFilter, rankFilter, leagueQuery, teamQuery, nftByLeague, founderTeamIds, playoffs.ready, playoffFor, moneyOn]);
+  }, [mergedLeagues, teamSearch, sortOrder, typeFilter, rankFilter, leagueQuery, teamQuery, nftByLeague, founderTeamIds, playoffs.ready, playoffFor, endOf, moneyOn]);
 
   // Paginate
   const totalTeamPages = Math.ceil(filteredLeagues.length / TEAMS_PER_PAGE);
@@ -426,8 +442,8 @@ export default function StandingsPage() {
     const k = playoffFor(l);
     if (k?.kind === 'pod') return k.podStarted && k.podRank ? `p${k.podRank}` : 'alive';
     if (k?.kind === 'finals') return 'finals';
-    return 'out';
-  }, [playoffFor]);
+    return endOf(l) ?? 'out';
+  }, [playoffFor, endOf]);
   const groupsOn = playoffs.ready && sortOrder === 'rank' && typeof rankFilter !== 'number' && rankFilter !== 'top5';
   const groupCounts = useMemo(() => {
     const m = new Map<string, number>();
@@ -439,11 +455,11 @@ export default function StandingsPage() {
     if (!groupsOn) return null;
     const g = groupOf(l); const pg = prev ? groupOf(prev) : null;
     if (g === pg && !firstOnPage) return null;
-    const place = g.startsWith('p') ? Number(g.slice(1)) : 0;
+    const place = /^p\d/.test(g) ? Number(g.slice(1)) : 0;
     const prevPlace = pg && pg.startsWith('p') ? Number(pg.slice(1)) : 0;
     const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
-    const label = place ? `${ord(place)} in pod` : g === 'alive' ? 'Still alive' : g === 'finals' ? 'In the Finals' : 'Eliminated';
-    const tone = place === 1 ? 'text-banana' : place === 2 ? 'text-green-400' : g === 'finals' ? 'text-banana' : g === 'out' ? 'text-white/40' : 'text-white/70';
+    const label = place ? `${ord(place)} in pod` : g === 'alive' ? 'Still alive' : g === 'finals' ? 'In the Finals' : g === 'r2' ? 'Out in Round 2' : g === 'r1' ? 'Out in Round 1' : g === 'missed' ? 'Missed playoffs' : 'Eliminated';
+    const tone = place === 1 ? 'text-banana' : place === 2 ? 'text-green-400' : g === 'finals' ? 'text-banana' : g === 'out' || g === 'r2' || g === 'r1' || g === 'missed' ? 'text-white/40' : 'text-white/70';
     // The cut sits above the first group outside the top 2 (also at the top of a later page that starts below it).
     // Drawn once: where the list crosses from the top 2 to 3rd-or-lower (or at the very top if none of their teams are in a top 2).
     const cut = place >= 3 && g !== pg && (pg === null || prevPlace === 1 || prevPlace === 2);
@@ -681,9 +697,9 @@ export default function StandingsPage() {
                     const alive = kinds.filter((k) => k?.kind === 'pod' || k?.kind === 'finals').length;
                     const fin = kinds.filter((k) => k?.kind === 'finals').length;
                     const hofN = kinds.filter((k) => k?.hofTrack).length;
-                    const out = kinds.filter((k) => k?.kind === 'out' || (k?.kind === 'pod' && k.final && !k.podAdvancing)).length;
+                    const ends = mergedLeagues.map((l) => endOf(l)); const ended = (e: 'r2' | 'r1' | 'missed' | 'out') => ends.filter((x) => x === e).length;
                     const moneyTeams = mergedLeagues.filter((l) => moneyOn(l) > 0).length;
-                    const pchip = (key: 'playoffs' | 'finals' | 'hof' | 'out' | 'adv' | 'chase' | 'money', label: string, tone: string) => (
+                    const pchip = (key: 'playoffs' | 'finals' | 'hof' | 'out' | 'r2' | 'r1' | 'missed' | 'adv' | 'chase' | 'money', label: string, tone: string) => (
                       <button
                         key={key}
                         onClick={() => setRankFilter((cur) => (cur === key ? 'all' : key))}
@@ -731,7 +747,7 @@ export default function StandingsPage() {
                         {roundFinal && hasPod ? pchip('adv', `Advanced · ${podTop2}`, 'text-green-400') : (hasPod || fin === 0) && pchip('playoffs', `Still alive · ${alive}`, 'text-banana')}
                         {fin > 0 && pchip('finals', `Finals · ${fin}`, 'text-banana')}
                         {hofN > 0 && pchip('hof', `HOF · ${hofN}`, 'text-hof')}
-                        {out > 0 && pchip('out', `Eliminated · ${out}`, 'text-white/45')}
+                        {([['r2', 'Out in Round 2'], ['r1', 'Out in Round 1'], ['missed', 'Missed playoffs'], ['out', 'Eliminated']] as const).map(([key, label]) => ended(key) > 0 && pchip(key, `${label} · ${ended(key)}`, 'text-white/45'))}
                         {moneyTeams > 0 && pchip('money', `Prize money · ${moneyTeams}`, 'text-banana')}
                       </div>
                       </>
@@ -804,7 +820,7 @@ export default function StandingsPage() {
                         isFounder={founderTeamIds.has(nftByLeague.get(league.id)?.tokenId ?? '')}
                         winningsOnCard={(cardWinnings.byToken.get(nftByLeague.get(league.id)?.tokenId ?? league.tokenId ?? '') ?? cardWinnings.byDraft.get(String(league.id).split('::')[0]))?.onCard ?? 0}
                         playoff={playoffFor(league)}
-                        onOpenPod={() => { const p = playoffFor(league); if (p?.kind === 'finals') { openFinals(); return; } if (p?.kind === 'pod' && p.pod) setPodView({ round: p.round ?? 1, pod: p.pod, cardId: p.cardId }); }}
+                        onOpenPod={() => { const p = playoffFor(league); if (p?.kind === 'finals') { openFinals(); return; } if (p?.kind === 'out' && p.lost) { setPodView({ round: p.lost.round, pod: p.lost.pod, cardId: p.cardId }); return; } if (p?.kind === 'pod' && p.pod) setPodView({ round: p.round ?? 1, pod: p.pod, cardId: p.cardId }); }}
                         onTransferWinnings={async (l) => {
                           const chainTok = nftByLeague.get(l.id)?.tokenId ?? l.tokenId;
                           // The prize record's own id: the token for normal cards, the seat id for late-linked seats.

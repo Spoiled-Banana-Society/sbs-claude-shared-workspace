@@ -35,7 +35,7 @@ interface TeamCardProps {
   /** Move this card's winnings into the owner's Winnings balance. */
   onTransferWinnings?: (league: League) => void | Promise<void>;
   /** Playoff status (2026-12-15). undefined = playoffs not loaded/started → render exactly as before. */
-  playoff?: { kind: 'finals' | 'pod' | 'out'; pod?: number | null; round?: number; hofTrack?: boolean; podRank?: number | null; podScore?: number | null; podStarted?: boolean; podAdvancing?: boolean; podLeft?: number | null; /** Finals: live place among all finals teams and what it pays */ finals?: { rank: number; score: number; win: number; left: number | null; started: boolean; of: number }; official?: boolean; final?: boolean } | null;
+  playoff?: { kind: 'finals' | 'pod' | 'out'; /** out: the pod it lost in */ lost?: { round: number; pod: number; rank: number | null }; /** out: finished 3rd or lower in its league, never in the playoffs */ missed?: boolean; pod?: number | null; round?: number; hofTrack?: boolean; podRank?: number | null; podScore?: number | null; podStarted?: boolean; podAdvancing?: boolean; podLeft?: number | null; /** Finals: live place among all finals teams and what it pays */ finals?: { rank: number; score: number; win: number; left: number | null; started: boolean; of: number }; official?: boolean; final?: boolean } | null;
   onOpenPod?: () => void;
 }
 
@@ -129,7 +129,7 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
       style={{ animationDelay: `${index * 40}ms` }}
     >
       {/* Obsidian team card image — the hero. Tap → full-screen view. */}
-      <div className={`relative aspect-[4/5] bg-[#0d0d12] ${playoff?.kind === 'out' ? 'opacity-50' : ''}`}>
+      <div className={`relative aspect-[4/5] bg-[#0d0d12] ${playoff?.kind === 'out' ? '[&>img]:opacity-50' : ''}`}>
         {mt?.fillingWheelLevel ? (
           // Wheel-won JP/HOF pass still filling: gold HOF / red Jackpot pass art.
           <Image
@@ -173,7 +173,7 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
             <span className="text-[9px] font-bold uppercase tracking-wider text-hof bg-black/60 border border-hof/40 px-2 py-1 rounded-full">HOF Race</span>
           )}
           {playoff?.kind === 'out' && (
-            <span className="text-[9px] font-bold uppercase tracking-wider text-white/70 bg-black/70 border border-white/15 px-2 py-1 rounded-full">Eliminated</span>
+            <span className="text-[9px] font-bold uppercase tracking-wider text-white/70 bg-black/70 border border-white/15 px-2 py-1 rounded-full">{playoff.lost ? `Out in Round ${playoff.lost.round}` : playoff.missed ? 'Missed playoffs' : 'Eliminated'}</span>
           )}
           {isListed && (
             <span className="text-[9px] font-bold uppercase tracking-wider text-green-400 bg-green-500/15 border border-green-500/25 px-2 py-1 rounded-full">
@@ -197,6 +197,16 @@ export function TeamCard({ league, onOpenModal, index = 0, nickname, onRename, w
             className="absolute bottom-3 left-3 z-20 flex items-center gap-1.5 text-[11px] font-bold text-black bg-banana hover:brightness-110 px-3 py-1.5 rounded-full shadow-lg shadow-black/40"
           >
             {playoff.finals?.started ? `${playoff.official ? 'Won' : 'Winning'} ${money(playoff.finals.win)}` : 'In the Finals'}
+            <span aria-hidden="true">›</span>
+          </button>
+        ) : playoff?.lost || playoff?.missed ? (
+          // How this team's season ended, one tap from the proof: the pod it lost in, or its final league table (FF Chris, 2026-12-30).
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); if (playoff.lost) onOpenPod?.(); else onOpenModal(league, 'standings'); }}
+            className="absolute bottom-3 left-3 z-20 flex items-center gap-1.5 text-[11px] font-bold text-white bg-[#26262e] hover:bg-[#32323c] border border-white/20 px-3 py-1.5 rounded-full shadow-lg shadow-black/40"
+          >
+            {playoff.lost ? `${playoff.lost.rank ? `${ordinal(playoff.lost.rank)} in ` : ''}Pod #${playoff.lost.pod}` : `${ordinal(league.leagueRank)} in league · top 2 made it`}
             <span aria-hidden="true">›</span>
           </button>
         ) : null}

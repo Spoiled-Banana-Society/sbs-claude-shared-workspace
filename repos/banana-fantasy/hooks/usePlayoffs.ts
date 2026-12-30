@@ -72,11 +72,13 @@ export interface PlayoffPodData { round: number; pod: number; gameweek: string; 
 export function usePlayoffPod(round: number | null, pod: number | null): { data: PlayoffPodData | null; loading: boolean } {
   const sv = useScoreVersion(); const sent = useRef('');
   const key = round && pod && sv.ready ? `playoffs-pod:${round}:${pod}` : null;
+  const [waiting, setWaiting] = useState(true);   // a failed first load tries again instead of staying on the skeleton
   const q = useSWRLike<PlayoffPodData | null>(
     key,
     ({ signal }) => { sent.current = sv.on && sv.v ? sv.v : ''; return fetchJson<PlayoffPodData>('/api/playoffs/pod', { signal, query: { round: String(round), pod: String(pod), ...(sv.on && sv.v ? { v: sv.v } : {}) } }).then((r) => { reportScoreVersion(r?.v); return r; }); },
-    { enabled: !!key, fallbackData: null, revalidateOnFocus: true },
+    { enabled: !!key, fallbackData: null, revalidateOnFocus: true, refreshInterval: waiting ? 6_000 : 0 },
   );
+  useEffect(() => { setWaiting(!q.data); }, [q.data]);
   useRefetchOnScoreVersion(sv, q.mutate, sent);
   return { data: q.data ?? null, loading: !!key && !q.data };
 }
