@@ -160,21 +160,29 @@ export default function PrizesPage() {
   // through the existing prize-withdraw pipeline: the Safe pays the USDC into
   // the user's wallet (Privy embedded wallet for web2 → becomes their Balance,
   // which they then cash out to bank; external wallet for web3 → done).
-  const handleTransferWinnings = async () => {
+  // justVerified: called right after the ID check passes. People took "verified" for "done" and never sent the request
+  // (nicksaucer, 2026-12-30), so the last step is asked on the spot; if they skip it, the page says what's left.
+  const handleTransferWinnings = async (justVerified = false) => {
     if (!withdrawAll || withdrawing) return;
     const display = formatBalance(availableBalance);
-    if (!confirm(`Withdraw ${display}? It's sent to your wallet — up to 2–3 days.`)) return;
+    if (!confirm(`${justVerified ? 'You\'re verified! ' : ''}Withdraw ${display}${justVerified ? ' now' : ''}? It's sent to your wallet — up to 2–3 days.`)) {
+      if (justVerified) setWithdrawSuccess(`You're verified! One last step: tap Withdraw to request your ${display}.`);
+      return;
+    }
     setWithdrawing(true);
     setWithdrawSuccess(null);
     try {
       const res = await withdrawAll('usdc');
       const actual = formatBalance(res.totalAmount);
       setWithdrawSuccess(
-        `Transferring ${actual} (${res.prizeCount} ${res.prizeCount === 1 ? 'prize' : 'prizes'}) to your balance. You'll be notified once it lands.`,
+        `Got it! You requested ${actual}. We send payouts in batches, usually within 2–3 days, and you'll get a notification when yours is sent.`,
       );
     } catch (err) {
       const isVerificationGate = err && typeof err === 'object' && 'requiresVerification' in err;
-      if (isVerificationGate) {
+      if (isVerificationGate && justVerified) {
+        // Passed the check a moment ago and still gated ($2,000+ total): never send them round the same ID form again.
+        setWithdrawSuccess('You\'re verified. Withdrawals past $2,000 total need a quick look from our team: email team@sbsfantasy.com and we\'ll take care of it.');
+      } else if (isVerificationGate) {
         setShowVerifyModal(true);
       } else {
         const msg = err instanceof Error ? err.message : 'Transfer failed';
@@ -368,7 +376,7 @@ export default function PrizesPage() {
                       isEligible ? (
                         <div className="flex items-center gap-3 flex-wrap">
                           <button
-                            onClick={handleTransferWinnings}
+                            onClick={() => { void handleTransferWinnings(); }}
                             disabled={withdrawing}
                             className="inline-flex items-center justify-center px-6 py-3 rounded-full bg-banana hover:brightness-110 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed text-black font-semibold text-sm transition-all"
                           >
@@ -588,7 +596,7 @@ export default function PrizesPage() {
                 <div className="px-4 pb-4">
                   <div className="p-3 bg-warning/10 border border-warning/20 rounded-lg">
                     <p className="text-warning text-sm">
-                      Payout scheduled automatically in the next payout run.
+                      Requested. We send payouts in batches, usually within 2–3 days.
                     </p>
                   </div>
                 </div>
@@ -677,6 +685,8 @@ export default function PrizesPage() {
           onComplete={() => {
             setShowVerifyModal(false);
             eligibilityQuery.mutate();
+            // Let the ID window close first, then ask for the withdrawal it was for.
+            if (showWinnings && availableBalance > 0) setTimeout(() => { void handleTransferWinnings(true); }, 300);
           }}
         />
       )}
