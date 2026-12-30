@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { AvatarWithBadge } from '@/components/badges/AvatarWithBadge';
+import { Modal } from '@/components/ui/Modal';
 import { LineupList } from '@/components/standings/LineupList';
 import { useDraftRoomUsers } from '@/hooks/useDraftRoomUsers';
 import { useFinals } from '@/hooks/usePlayoffs';
@@ -9,6 +10,11 @@ import { finalsPrize, money, nextPrizes, ordinal, teamLine as leagueAndTeam, typ
 import { bananaPlaceholderName } from '@/utils/helpers';
 
 const MINE_SHOWN = 3;
+/** Every place that pays, from the same function the board uses. */
+const PRIZE_ROWS: Array<[string, number, boolean]> = [
+  ...Array.from({ length: 10 }, (_, i): [string, number, boolean] => [ordinal(i + 1), finalsPrize(i + 1), false]),
+  ...([[11, 25], [26, 50], [51, 155]] as const).map(([a, b]): [string, number, boolean] => [`${ordinal(a)}–${ordinal(b)}`, finalsPrize(a), true]),
+];
 const teamLine = (r: FinalsRow) => leagueAndTeam(r.leagueName, r.teamNumber);
 
 /** Places gained or lost since the last score update. */
@@ -31,6 +37,7 @@ export function FinalsBoard({ me }: { me: string }) {
   const [open, setOpen] = useState<string | null>(null);      // row in the list whose lineup is showing
   const [openTop, setOpenTop] = useState<string | null>(null); // same, for the boxes above the list
   const [allMine, setAllMine] = useState(false);
+  const [showPrizes, setShowPrizes] = useState(false);
   const rows = useMemo(() => data?.rows ?? [], [data]);
   const users = useDraftRoomUsers(useMemo(() => Array.from(new Set(rows.map((r) => r.owner))), [rows]));
   const mine = useMemo(() => (me ? rows.filter((r) => r.owner === me) : []), [rows, me]);
@@ -91,6 +98,7 @@ export function FinalsBoard({ me }: { me: string }) {
               <p className="shrink-0 text-[26px] sm:text-3xl font-extrabold text-green-400">{money(finalsPrize(1))}</p>
             </div>
           )}
+          <button type="button" onClick={() => setShowPrizes(true)} className="mt-2.5 w-full border-t border-white/[0.08] pt-2.5 text-left text-[13px] font-semibold text-banana hover:brightness-110">See all prizes <span aria-hidden="true">›</span></button>
         </section>
 
         {/* The viewer's teams */}
@@ -153,6 +161,17 @@ export function FinalsBoard({ me }: { me: string }) {
           </section>
         )}
       </div>
+
+      <Modal isOpen={showPrizes} onClose={() => setShowPrizes(false)} title="Finals prizes" size="sm" sheetOnMobile>
+        <ul className="-my-2 divide-y divide-white/[0.06]">
+          {PRIZE_ROWS.map(([place, prize, each]) => (
+            <li key={place} className="flex items-center justify-between py-2.5 text-[15px]">
+              <span className="text-white/80">{place}</span>
+              <span className="tabular-nums"><b className="text-green-400">{money(prize)}</b>{each && <span className="ml-1 text-xs text-white/45">each</span>}</span>
+            </li>
+          ))}
+        </ul>
+      </Modal>
 
       {/* Everyone */}
       <div className="rounded-xl border border-white/[0.06] overflow-hidden">
